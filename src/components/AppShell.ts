@@ -35,21 +35,26 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
   backBtn.type = 'button'
   backBtn.className =
     'absolute right-3 top-3 z-30 hidden rounded-md bg-white/90 px-3 py-1.5 text-sm font-medium text-gray-900 shadow hover:bg-white'
-  backBtn.textContent = '← 探索に戻る'
+  backBtn.textContent = '← Back to Explore'
   app.append(backBtn)
 
   // Non-blocking notice shown after descent while tiles around eye level load.
   const hint = document.createElement('div')
   hint.className =
     'pointer-events-none absolute bottom-6 left-1/2 z-30 hidden -translate-x-1/2 rounded-full bg-black/70 px-4 py-2 text-xs text-white shadow'
-  hint.textContent = '周辺の建物を読み込み中…'
   app.append(hint)
-  const setHint = (on: boolean) => hint.classList.toggle('hidden', !on)
+  hint.setAttribute('role', 'status')
+  const setHint = (message = '') => {
+    hint.textContent = message
+    hint.classList.toggle('hidden', !message)
+  }
 
   let explore: ExploreMapHandle | undefined
   let handle: SightHandle | undefined
   let mini: { focusView(): void } | undefined
-  let busy = false // Do not start another transition while an animation is running.
+  let busy = false // Ignore new transitions while an animation is in progress.
+  let eyeTiles: AbortController | undefined
+  let reloadTilesOnReturn = false
 
   /** hidden: hidden / ghost: rendered but transparent (preparing in background) / fading: visible but not interactive / live: normal */
   const setSight = (v: 'hidden' | 'ghost' | 'fading' | 'live') => {
@@ -104,7 +109,7 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
     overlay.classList.remove('hidden')
     overlay.classList.add('flex')
   }
-  const showError = (text: string) => {
+  const showError = (text: string, onRetry: () => void) => {
     overlay.replaceChildren()
     const msg = document.createElement('div')
     msg.className = 'max-w-md whitespace-pre-line rounded-md bg-black/80 p-4 text-center text-sm'
@@ -112,9 +117,15 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
     const close = document.createElement('button')
     close.type = 'button'
     close.className = 'rounded-md bg-white px-4 py-1.5 text-sm text-gray-900'
-    close.textContent = '閉じる'
+    close.textContent = 'Close'
     close.addEventListener('click', hideOverlay)
-    overlay.append(msg, close)
+    const retry = close.cloneNode() as HTMLButtonElement
+    retry.textContent = 'Retry'
+    retry.addEventListener('click', onRetry)
+    const buttons = document.createElement('div')
+    buttons.className = 'flex gap-2'
+    buttons.append(retry, close)
+    overlay.append(msg, buttons)
     overlay.classList.remove('hidden')
     overlay.classList.add('flex')
   }
@@ -134,7 +145,7 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
       if (busy || store.getState().mode !== 'explore') return // Prevent duplicate launches during a transition or Sight Mode.
       busy = true
       actions.enterSight(t)
-      showLoading(handle ? '眺望モードを開いています…' : '眺望モード (3D) を読み込み中…')
+      showLoading(handle ? 'Opening Sight Mode…' : 'Loading Sight Mode (3D)…')
       // Move and orient Mapbox toward the target while Cesium prepares, masking its loading time.
       explore?.map.easeTo({ center: [t.lng, t.lat], zoom: 18, pitch: 60, bearing: t.heading, duration: 900 })
       setSight('ghost') // Cesium needs a visible element to measure its size, so show it transparently first.
@@ -145,29 +156,49 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
           handle = await mod.mountSightView(sightEl, t, sight)
         }
         handle.resume()
-      await handle.goTo(t, { aerial: true }) // Move to the aerial position.
-        await handle.whenTilesLoaded()
+        await handle.goTo(t, { aerial: true }) // Start from an aerial position.
+        const aerialTiles = await handle.whenTilesLoaded(15000)
+        if (aerialTiles !== 'ready') {
+          throw new Error(aerialTiles === 'timeout'
+            ? 'The 3D data is taking longer than expected to load.'
+            : 'Could not load the 3D data.')
+        }
         actions.setCesiumStatus('ready')
         hideOverlay()
-      setSight('fading') // Crossfade from Mapbox to Cesium over 400–500ms.
+        setSight('fading') // Crossfade from Mapbox to Cesium over 400–500ms.
         await sleep(500)
-      await handle.descend() // Descend from the aerial position to eye level.
+        await handle.descend() // Descend from the aerial position to eye level.
         setSight('live')
         setMini(true)
         actions.setMode('sight')
         mini?.focusView()
-      // Before descent, wait only for aerial-view tiles. Eye-level tiles arrive after descent, so show a notice until they load.
-        setHint(true)
-        void handle.whenTilesLoaded(10000).then(() => setHint(false))
+        const live = handle
+        eyeTiles = new AbortController()
+        const { signal } = eyeTiles
+        setHint('Loading nearby buildings…')
+        void (async () => {
+          let result = await live.whenTilesLoaded(10000, signal)
+          if (signal.aborted) return
+          if (result === 'timeout') {
+            setHint('Nearby buildings are taking longer than expected to load…')
+            result = await live.whenTilesLoaded(Infinity, signal)
+          }
+          if (signal.aborted) return
+          if (result === 'failed') reloadTilesOnReturn = true
+          setHint(result === 'failed' ? 'Some 3D data could not load. Go back to Explore and open Sight Mode again.' : '')
+        })()
         backBtn.classList.remove('hidden')
       } catch (e) {
-        console.error('Sight Mode の起動に失敗', e)
-        if (!handle) sightEl.replaceChildren() // Remove partial DOM to prevent duplicates on retry.
+        console.error('Could not start Sight Mode', e)
+        handle?.destroy()
+        handle = undefined
+        sightEl.replaceChildren()
         setSight('hidden')
         const msg = e instanceof Error ? e.message : String(e)
-        actions.setCesiumStatus(handle ? 'ready' : 'error', msg)
+        actions.setCesiumStatus('error', msg)
         actions.exitSight(undefined, 'ui')
-        showError(`眺望モードを開始できませんでした。通信状況を確認して、もう一度お試しください。\n(${msg})`)
+        showError(`Could not start Sight Mode. Check your connection and try again.\n(${msg})`,
+          () => void shell.enterSight(t))
       } finally {
         busy = false
       }
@@ -176,7 +207,8 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
     async exitSight() {
       if (busy || store.getState().mode !== 'sight' || !handle) return
       busy = true
-      setHint(false)
+      eyeTiles?.abort()
+      setHint()
       const v = handle.getView()
       backBtn.classList.add('hidden')
       setSight('fading')
@@ -184,13 +216,17 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
       setMini(false)
       explore?.map.jumpTo({
         center: [v.lng, v.lat],
-        bearing: v.heading,
-        pitch: 60,
+        bearing: 0,
+        pitch: 0,
         zoom: Math.max(explore.map.getZoom(), 17),
       })
       setSight('ghost') // Fade out from opacity 1 to 0.
       await sleep(520)
-      handle.pause() // Stop rendering without destroying the Viewer.
+      if (reloadTilesOnReturn) {
+        handle.destroy()
+        handle = undefined
+        reloadTilesOnReturn = false
+      } else handle.pause()
       setSight('hidden')
       actions.exitSight({ lat: v.lat, lng: v.lng, heading: v.heading })
       busy = false

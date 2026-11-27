@@ -22,59 +22,63 @@ export interface PanelHandle {
   setNote(text: string): void
   setSun(azimuth: number, elevation: number): void
   setTilesMessage(msg: string): void
-  setGround(text: string): void
+  setGround(text: string, retry?: boolean): void
   setTiles(source: 'google' | 'plateau'): void
+  setTilesBusy(busy: boolean): void
 }
 
 export function createPanel(
   root: HTMLElement,
   initial: PanelState,
   onChange: (s: PanelState, changed: keyof PanelState) => void,
+  retryGround: () => void,
 ): PanelHandle {
   const state = { ...initial }
   root.className =
     'absolute left-3 top-3 z-10 w-72 space-y-3 rounded-lg bg-black/60 p-3 text-sm text-white backdrop-blur'
   root.innerHTML = `
-    <label class="block">地点
+    <label class="block">Location
       <select id="site" class="mt-1 w-full rounded bg-white/10 p-1">
         ${SITES.map((s) => `<option value="${s.id}" class="text-black">${s.name}</option>`).join('')}
-        <option value="custom" class="text-black">地図で指定した地点</option>
+        <option value="custom" class="text-black">Map-selected location</option>
       </select>
     </label>
-    <label class="block">データ
+    <label class="block">3D data
       <select id="tiles" class="mt-1 w-full rounded bg-white/10 p-1">
-        <option value="google" class="text-black">Google 3D Tiles（写真）</option>
-        <option value="plateau" class="text-black">PLATEAU（白モデル＋地形）</option>
+        <option value="google" class="text-black">Google 3D Tiles (photorealistic)</option>
+        <option value="plateau" class="text-black">PLATEAU (buildings and terrain)</option>
       </select>
     </label>
     <div id="tiles-v" class="text-xs text-amber-300"></div>
-    <label class="block">階数: <b id="floor-v"></b>F (<span id="h-v"></span>)
+    <label class="block">Floor: <b id="floor-v"></b>F (<span id="h-v"></span>)
       <input id="floor" type="range" min="${FLOOR_RANGE.min}" max="${FLOOR_RANGE.max}" step="1" class="w-full" />
     </label>
-    <label class="block">方位: <b id="heading-v"></b>°
+    <label class="block">Heading: <b id="heading-v"></b>°
       <input id="heading" type="range" min="0" max="360" step="1" class="w-full" />
     </label>
     <label class="block">FOV: <b id="fov-v"></b>°
       <input id="fov" type="range" min="${FOV_RANGE.min}" max="${FOV_RANGE.max}" step="1" class="w-full" />
     </label>
-    <label class="flex items-center gap-2"><input id="autoClear" type="checkbox" />壁の外へ自動で出す</label>
-    <div id="ground-v" class="text-xs text-white/70"></div>
-    <div id="offset-v" class="text-xs text-white/70"></div>
-    <label class="flex items-center gap-2"><input id="shadow" type="checkbox" />リアルタイムの影</label>
+    <label class="flex items-center gap-2"><input id="autoClear" type="checkbox" />Move outside buildings automatically</label>
+    <div id="ground-v" role="status" class="text-xs text-white/70"></div>
+    <button id="ground-retry" type="button" class="hidden rounded bg-white/10 px-2 py-1 text-xs">Retry elevation lookup</button>
+    <div id="offset-v" role="status" class="text-xs text-white/70"></div>
+    <label class="flex items-center gap-2"><input id="shadow" type="checkbox" />Real-time shadows</label>
     <div class="space-y-1 border-t border-white/20 pt-2">
-      <div class="flex items-center justify-between">日時 (JST)
+      <div class="flex items-center justify-between">Date (JST)
         <input id="date" type="date" class="rounded bg-white/10 p-0.5 text-xs" />
       </div>
       <div class="flex gap-1">
-        ${SEASON_PRESETS.map((p) => `<button data-date="${p.date}" class="flex-1 rounded bg-white/10 px-1 py-0.5 text-xs hover:bg-white/20">${p.label}</button>`).join('')}
+        ${SEASON_PRESETS.map((p) => `<button data-date="${p.date}" class="min-w-0 flex-1 rounded bg-white/10 px-1 py-1 text-xs leading-tight hover:bg-white/20">${p.label}</button>`).join('')}
       </div>
-      <label class="block">時刻: <b id="time-v"></b>
+      <label class="block">Time: <b id="time-v"></b>
         <input id="minutes" type="range" min="0" max="1439" step="10" class="w-full" />
       </label>
       <div id="sun-v" class="text-xs text-white/70"></div>
     </div>`
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!
+  $('ground-retry').addEventListener('click', retryGround)
   const refresh = () => {
     $<HTMLSelectElement>('site').value = state.siteId
     $<HTMLInputElement>('floor').value = String(state.floor)
@@ -82,7 +86,7 @@ export function createPanel(
     $<HTMLInputElement>('fov').value = String(state.fov)
     $('floor-v').textContent = String(state.floor)
     // Eye height above ground. Calculation is centralized in utils/elevation.ts (ground is 0).
-    $('h-v').textContent = `地上 ${floorToEllipsoidHeight(state.floor, 0).toFixed(1)}m`
+    $('h-v').textContent = `${floorToEllipsoidHeight(state.floor, 0).toFixed(1)} m above ground`
     $('heading-v').textContent = String(state.heading)
     $('fov-v').textContent = String(state.fov)
     $<HTMLInputElement>('autoClear').checked = state.autoClear
@@ -133,8 +137,9 @@ export function createPanel(
       Object.assign(state, next)
       refresh()
     },
-    setGround(text) {
-      $('ground-v').textContent = `地面: ${text}`
+    setGround(text, retry = false) {
+      $('ground-v').textContent = `Ground: ${text}`
+      $('ground-retry').classList.toggle('hidden', !retry)
     },
     setTilesMessage(msg) {
       $('tiles-v').textContent = msg
@@ -143,11 +148,14 @@ export function createPanel(
       state.tiles = source
       $<HTMLSelectElement>('tiles').value = source
     },
+    setTilesBusy(busy) {
+      $<HTMLSelectElement>('tiles').disabled = busy
+    },
     setSun(azimuth, elevation) {
       $('sun-v').textContent =
         elevation > 0
-          ? `太陽: 方位 ${azimuth.toFixed(1)}° / 高度 ${elevation.toFixed(1)}°`
-          : `太陽: 地平線の下（高度 ${elevation.toFixed(1)}°）`
+          ? `Sun: azimuth ${azimuth.toFixed(1)}° / elevation ${elevation.toFixed(1)}°`
+          : `Sun: below the horizon (elevation ${elevation.toFixed(1)}°)`
     },
     setNote(text) {
       $('offset-v').textContent = text
@@ -156,12 +164,12 @@ export function createPanel(
       $('offset-v').textContent = !state.autoClear
         ? ''
         : checking
-          ? '壁の内外を判定中…'
+          ? 'Checking for a view outside the building…'
           : meters === null
-            ? '⚠ 40m以内に外へ出られません（手動調整が必要）'
+            ? 'No outside viewpoint within 40 m. Move the viewpoint on the map.'
             : meters === 0
-              ? '建物の外側（押し出しなし）'
-              : `建物内部を検出 → 前方 ${meters.toFixed(0)}m に移動`
+              ? 'Outside the building.'
+              : `Moved ${meters.toFixed(0)} m forward to clear the building.`
     },
   }
 }

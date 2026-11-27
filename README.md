@@ -29,27 +29,27 @@ Use API keys and tokens that you obtained yourself. Do not commit `.env.local`.
 ## Usage
 
 1. **Find a location (Explore)**
-   - Enter an address, station, or facility in Japanese in the search box, then choose a result. The map moves to it and places a pin.
-   - You can also click anywhere on the map. The app identifies the building at that point and places the pin at roof height.
+   - Search for an address, station, or place, or choose a **Preset location**. The map moves to it and places a pin.
+   - Click the map to select a location. Selecting a building or a preset tilts the map. When a building is highlighted, clicking it keeps the selection visible.
 2. **View the sightline (Sight Mode)**
-   - Click **View this location in Sight Mode** in the popup.
+   - Click **Open in Sight Mode** in the popup.
    - Cesium is loaded the first time you enter Sight Mode, and loading progress is shown.
 3. **Adjust the view** in the panel at the upper left
    - **Location:** a preset or the location selected on the map
    - **Data:** Google 3D Tiles (photorealistic) or PLATEAU (white models and terrain)
-   - **Floor:** 1–40F. Eye height is `(floor - 1) × 3m + 1.5m` above ground.
+   - **Floor:** 1–150F. Eye height is `(floor - 1) × 3m + 1.5m` above ground.
    - **Heading:** 0–360°
    - **FOV:** field of view
-   - **Push camera outside building:** moves the camera beyond the exterior wall if it is inside a building
+   - **Move outside buildings automatically:** moves the camera beyond the exterior wall using the displayed 3D tiles
    - **Real-time shadows, date and time (JST), season presets, and time slider:** for checking sunlight and shadows
 4. **Minimap**
    - The view marker follows the heading. Click or drag to move the viewpoint.
 5. **Return to Explore**
-   - The last viewpoint location and heading are reflected on the map.
+   - The map returns to a top-down view centered on the last viewpoint location.
 
 ### Shareable links
 
-While in Sight Mode, the URL updates automatically to `#sight=<latitude>,<longitude>,<floor>,<heading>`. Opening that URL restores the same view.
+While in Sight Mode, the URL updates automatically to `#sight=<latitude>,<longitude>,<floor>,<heading>`. Opening that URL restores the location, floor, and heading.
 
 ### Standalone mode
 

@@ -58,6 +58,22 @@ describe('resolveGround', () => {
     expect(called).toBe(false)
     expect(r.height).toBe(7)
   })
+  it('reports elevation unavailable if DEM and terrain both fail', async () => {
+    const r = await resolveGround(139.7, 35.6, {
+      ...ok,
+      fetchGsi: async () => null,
+      terrainHeight: async () => { throw new Error('net') },
+    })
+    expect(r).toMatchObject({ source: 'unavailable', height: null })
+  })
+  it('accepts a terrain elevation of zero meters', async () => {
+    const r = await resolveGround(139.7, 35.6, {
+      ...ok,
+      fetchGsi: async () => null,
+      terrainHeight: async () => 0,
+    })
+    expect(r).toMatchObject({ source: 'terrain', height: 0 })
+  })
 })
 
 // Match the standalone floorToHeight (ground + (floor-1)*3.0 + 1.5) exactly for the five existing sites and their floors.

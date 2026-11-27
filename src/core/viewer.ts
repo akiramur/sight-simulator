@@ -3,6 +3,7 @@ import 'cesium/Build/Cesium/Widgets/widgets.css'
 import { trackTileset } from './perf'
 import { createTileBrightnessShader } from './sun'
 import { TILE_CACHE_BYTES, TILE_CACHE_OVERFLOW_BYTES } from './budget'
+import { withTimeout } from '../utils/withTimeout'
 
 const ionToken = import.meta.env.VITE_CESIUM_ION_TOKEN as string | undefined
 const googleKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined
@@ -50,9 +51,9 @@ export async function createViewer(container: HTMLElement) {
   let terrain: Cesium.TerrainProvider | undefined
   if (hasTerrainAccess) {
     try {
-      terrain = await Cesium.createWorldTerrainAsync()
+      terrain = await withTimeout(Cesium.createWorldTerrainAsync(), 8000)
     } catch (e) {
-      console.warn('World Terrain を取得できません。標高 0m で続行します (ion トークンの Allowed URLs を確認)', e)
+      console.warn('Could not load World Terrain. Check Allowed URLs on the ion token.', e)
     }
   }
 
@@ -66,12 +67,16 @@ export async function createViewer(container: HTMLElement) {
  */
 export async function createGoogleTileset(viewer: Cesium.Viewer) {
   if (!hasTilesAccess) {
-    throw new Error('API キー未設定: .env.local に VITE_GOOGLE_MAPS_API_KEY か VITE_CESIUM_ION_TOKEN を設定してください')
+    throw new Error('Set VITE_GOOGLE_MAPS_API_KEY or VITE_CESIUM_ION_TOKEN in .env.local.')
   }
   // enableCollision defaults to true, but Cesium raycasts all tile models to recalculate ground height beneath the camera on each move
   // (Scene.getHeight → Tileset.pick). At Tokyo Station 77F, rotating continuously made each frame take 0.5–2 seconds.
   // Collision detection is disabled via enableCollisionDetection = false, so disable this too.
   const tileset = await Cesium.createGooglePhotorealistic3DTileset(undefined, { enableCollision: false })
+  if (viewer.isDestroyed()) {
+    tileset.destroy()
+    throw new Error('Sight Mode was closed.')
+  }
   // A level view covers a wide area. SSE 8 loaded about 1,600 tiles at ~2fps; SSE 24 reached ~30fps (Tokyo Station 30F measurements).
   tileset.maximumScreenSpaceError = 24
   tileset.cacheBytes = TILE_CACHE_BYTES

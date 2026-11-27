@@ -1,8 +1,10 @@
+import { SITES, type Site } from '../../config'
 import { createSearchSession, type Place, type Suggestion } from '../../services/mapboxSearch'
 
 export interface SearchBoxOptions {
   proximity: () => { lng: number; lat: number }
   onSelect: (p: Place) => void
+  onPresetSelect: (site: Site) => void
 }
 
 const MIN_CHARS = 2
@@ -13,19 +15,26 @@ export function createSearchBox(container: HTMLElement, opts: SearchBoxOptions) 
   const root = document.createElement('div')
   root.className = 'search-root absolute left-3 top-3 z-10 w-80 max-w-[calc(100%-1.5rem)] text-sm'
   root.innerHTML = `
-    <input type="search" placeholder="住所・駅名・施設名を検索" autocomplete="off"
+    <input type="search" aria-label="Search locations" placeholder="Search addresses, stations, or places" autocomplete="off"
       class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 shadow outline-none focus:border-blue-500" />
     <ul role="listbox" class="mt-1 hidden max-h-80 overflow-auto rounded-md bg-white shadow"></ul>
-    <div class="mt-1 hidden rounded-md bg-white px-3 py-2 text-gray-600 shadow" data-msg></div>`
+    <div class="mt-1 hidden rounded-md bg-white px-3 py-2 text-gray-600 shadow" data-msg></div>
+    <select aria-label="Preset location"
+      class="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 shadow outline-none focus:border-blue-500">
+      <option value="" disabled selected>Select a preset location</option>
+      ${SITES.map((site) => `<option value="${site.id}">${site.name}</option>`).join('')}
+    </select>`
   container.append(root)
   const input = root.querySelector('input')!
   const list = root.querySelector('ul')!
   const msg = root.querySelector<HTMLElement>('[data-msg]')!
+  const preset = root.querySelector('select')!
 
   let items: Suggestion[] = []
   let active = -1
   let composing = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  let selectionRevision = 0
 
   const showMsg = (t: string) => {
     msg.textContent = t
@@ -71,10 +80,13 @@ export function createSearchBox(container: HTMLElement, opts: SearchBoxOptions) 
     close()
     showMsg('')
     input.value = s.name
+    const revision = ++selectionRevision
     try {
-      opts.onSelect(await session.retrieve(s))
+      const place = await session.retrieve(s)
+      if (revision === selectionRevision) opts.onSelect(place)
     } catch (e) {
-      showMsg('場所を取得できませんでした。もう一度お試しください。')
+      if (revision !== selectionRevision) return
+      showMsg('Could not load this location. Try again.')
       console.warn(e)
     }
   }
@@ -85,15 +97,17 @@ export function createSearchBox(container: HTMLElement, opts: SearchBoxOptions) 
       showMsg('')
       return
     }
+    const revision = selectionRevision
     try {
       const r = await session.suggest(q, opts.proximity())
-      if (r === null) return // Aborted by newer input.
+      if (r === null || revision !== selectionRevision) return
       items = r
-      showMsg(r.length === 0 ? '該当する場所がありません' : '')
+      showMsg(r.length === 0 ? 'No matching locations.' : '')
       render()
     } catch (e) {
+      if (revision !== selectionRevision) return
       close()
-      showMsg('検索に失敗しました。通信状況を確認してください。')
+      showMsg('Search failed. Check your connection and try again.')
       console.warn(e)
     }
   }
@@ -123,6 +137,19 @@ export function createSearchBox(container: HTMLElement, opts: SearchBoxOptions) 
     } else if (e.key === 'Escape') close()
   })
   input.addEventListener('blur', () => setTimeout(close, 100))
+  preset.addEventListener('change', () => {
+    const site = SITES.find((s) => s.id === preset.value)
+    if (!site) return
+    ++selectionRevision
+    clearTimeout(timer)
+    close()
+    showMsg('')
+    input.value = ''
+    opts.onPresetSelect(site)
+  })
 
-  return { destroy: () => root.remove() }
+  return {
+    setPreset: (id?: string) => { preset.value = id ?? '' },
+    destroy: () => root.remove(),
+  }
 }

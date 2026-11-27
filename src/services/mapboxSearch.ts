@@ -1,8 +1,66 @@
 import { env } from '../env'
+import { pointInBuilding, type BuildingCandidate } from '../utils/buildingPick'
 
 // Mapbox Search Box API (suggest → retrieve). Multiple suggest calls plus one retrieve count as one billable session.
 const BASE = 'https://api.mapbox.com/search/searchbox/v1'
 const TYPES = 'poi,address,street,neighborhood,locality,place,district'
+const BUILDING_CATEGORIES = new Set([
+  'building', 'office_building', 'commercial_building', 'apartment_building', 'shopping_mall',
+  '建物', '建築物', 'ビル', 'オフィスビル', '商業ビル', 'ショッピングモール',
+])
+
+interface ReverseFeature {
+  geometry: { type: 'Point'; coordinates: [number, number] }
+  properties: {
+    feature_type: string
+    name?: string
+    full_address?: string
+    address?: string
+    poi_category_ids?: string[]
+  }
+}
+
+/** Look up a pin without changing its coordinates or inferring a building name from a tenant. */
+export async function lookupClickedPlace(
+  point: { lat: number; lng: number; label?: string; footprint?: BuildingCandidate['geometry'] },
+  signal: AbortSignal,
+): Promise<{ label?: string; address?: string }> {
+  const { lat, lng, footprint } = point
+  const checkBuildingName = footprint !== undefined && !point.label
+  const request = async (base: string, types: string, limit: string): Promise<ReverseFeature[]> => {
+    const params = new URLSearchParams({
+      access_token: env.mapboxToken, latitude: String(lat), longitude: String(lng),
+      language: 'en', country: 'jp', types, limit,
+    })
+    try {
+      const response = await fetch(`${base}/reverse?${params}`, { signal })
+      if (!response.ok) return []
+      const result = await response.json() as { features?: ReverseFeature[] }
+      return result.features ?? []
+    } catch {
+      signal.throwIfAborted()
+      return []
+    }
+  }
+  const sameLocation = ({ geometry }: ReverseFeature) => {
+    const [x, y] = geometry.coordinates
+    if (footprint) return pointInBuilding(x, y, footprint)
+    const east = (x - lng) * Math.cos(lat * Math.PI / 180)
+    return Math.hypot(east, y - lat) * 111_320 <= 30
+  }
+  const features = await request(BASE, checkBuildingName ? 'poi,address' : 'address', checkBuildingName ? '10' : '1')
+  const addressFrom = (results: ReverseFeature[]) => {
+    const match = results.find((f) => f.properties.feature_type === 'address' && sameLocation(f))
+    return match?.properties.full_address ?? match?.properties.name
+  }
+  const building = checkBuildingName ? features.find((f) =>
+    f.properties.feature_type === 'poi' && sameLocation(f) &&
+    f.properties.poi_category_ids?.some((category) => BUILDING_CATEGORIES.has(category.split('>').at(-1)?.trim() ?? '')),
+  ) : undefined
+  const address = addressFrom(features) ?? building?.properties.full_address ?? building?.properties.address
+    ?? addressFrom(await request('https://api.mapbox.com/search/geocode/v6', 'address', '1'))
+  return { label: point.label ?? building?.properties.name, address }
+}
 
 export interface Suggestion {
   id: string
@@ -41,7 +99,8 @@ export function createSearchSession() {
       ctrl = new AbortController()
       const p = common()
       p.set('q', q)
-      p.set('language', 'ja')
+      // Search Box uses the language for matching as well as display.
+      p.set('language', /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(q) ? 'ja' : 'en')
       p.set('country', 'jp')
       p.set('types', TYPES)
       p.set('limit', '8')

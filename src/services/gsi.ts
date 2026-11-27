@@ -5,7 +5,9 @@ export async function fetchGsiElevation(
   lon: number,
   lat: number,
 ): Promise<{ elevation: number; hsrc: string } | null> {
-  const res = await fetch(`${GSI_DEM}?lon=${lon}&lat=${lat}&outtype=JSON`)
+  const res = await fetch(`${GSI_DEM}?lon=${lon}&lat=${lat}&outtype=JSON`, {
+    signal: AbortSignal.timeout(8000),
+  })
   if (!res.ok) return null
   const j = (await res.json()) as { elevation: number | string; hsrc: string }
   const elevation = typeof j.elevation === 'number' ? j.elevation : Number.parseFloat(j.elevation)

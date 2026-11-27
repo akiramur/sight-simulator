@@ -2,24 +2,25 @@ import * as Cesium from 'cesium'
 import { fetchGsiElevation } from '../services/gsi'
 import { resolveGround } from '../utils/elevation'
 import { geoidAt, loadGeoidGrid } from '../utils/geoid'
+import { withTimeout } from '../utils/withTimeout'
 
-/** Ground ellipsoid height (m) from World Terrain (ion), or 0 if unavailable. It can differ from GSI by up to about 6.5m in urban areas. */
+/** Ground ellipsoid height (m) from World Terrain (ion), or undefined if unavailable. */
 export async function getTerrainHeight(
   terrain: Cesium.TerrainProvider | undefined,
   lon: number,
   lat: number,
-): Promise<number> {
-  if (!terrain) return 0
-  const [pos] = await Cesium.sampleTerrainMostDetailed(terrain, [
+): Promise<number | undefined> {
+  if (!terrain) return undefined
+  const [pos] = await withTimeout(Cesium.sampleTerrainMostDetailed(terrain, [
     Cesium.Cartographic.fromDegrees(lon, lat),
-  ])
-  return pos.height ?? 0
+  ], true), 8000)
+  return pos?.height
 }
 
 export interface GroundHeight {
   /** Ellipsoid height (m). */
-  height: number
-  source: 'gsi' | 'terrain'
+  height: number | null
+  source: 'gsi' | 'terrain' | 'unavailable'
   /** Human-readable description. */
   detail: string
 }
@@ -31,7 +32,7 @@ const cache = new Map<string, GroundHeight>()
  * Falls back to World Terrain when unavailable (ocean, outside Japan/grid coverage, or network failure).
  */
 export async function resolveGroundHeight(
-  terrain: Cesium.TerrainProvider | undefined,
+  surface: Promise<number | undefined>,
   lon: number,
   lat: number,
 ): Promise<GroundHeight> {
@@ -39,15 +40,19 @@ export async function resolveGroundHeight(
   const hit = cache.get(key)
   if (hit) return hit
 
-  await loadGeoidGrid()
+  try {
+    await loadGeoidGrid()
+  } catch (e) {
+    console.warn('Could not load the geoid grid. Falling back to World Terrain.', e)
+  }
   const r = await resolveGround(lon, lat, {
     fetchGsi: fetchGsiElevation,
     geoidAt,
-    terrainHeight: (lo, la) => getTerrainHeight(terrain, lo, la),
+    terrainHeight: () => surface,
   })
   const result: GroundHeight = {
     height: r.height,
-    source: r.source === 'gsi+geoid' ? 'gsi' : 'terrain',
+    source: r.source === 'gsi+geoid' ? 'gsi' : r.source,
     detail: r.note,
   }
   if (result.source === 'gsi') cache.set(key, result) // Cache successful values only; retry failures next time.

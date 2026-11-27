@@ -92,9 +92,9 @@ export function pickBuildingPoint(
   metersPerUnit: number,
   candidates: BuildingCandidate[],
   unproject: (x: number, y: number) => [number, number],
-): { lng: number; lat: number; altitude: number } | undefined {
+): { lng: number; lat: number; altitude: number; footprint: BuildingCandidate['geometry'] } | undefined {
   const camAlt = camera.z * metersPerUnit
-  let best: { lng: number; lat: number; altitude: number } | undefined
+  let best: { lng: number; lat: number; altitude: number; footprint: BuildingCandidate['geometry'] } | undefined
   // Line segment of the view ray seen from above. Skip height sampling for buildings it does not overlap; there may be thousands.
   const [cx, cy] = unproject(camera.x, camera.y)
   const [gx, gy] = unproject(ground.x, ground.y)
@@ -112,7 +112,7 @@ export function pickBuildingPoint(
       )
       if (pointInBuilding(lng, lat, c.geometry)) {
       // Prefer the hit closest to the camera (the highest one).
-        if (!best || alt > best.altitude) best = { lng, lat, altitude: alt }
+        if (!best || alt > best.altitude) best = { lng, lat, altitude: alt, footprint: c.geometry }
         break
       }
     }

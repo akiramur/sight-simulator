@@ -4,6 +4,16 @@
 
 html, body, #app { height: 100%; margin: 0; }
 
+.sight-popup .mapboxgl-popup-close-button {
+  top: 6px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  font-size: 20px;
+  line-height: 1;
+}
+
 /* Hide Explore UI while the minimap is shown in Sight Mode. */
 [data-mini] .search-root,
 [data-mini] .explore-pin,

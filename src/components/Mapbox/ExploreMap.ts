@@ -1,54 +1,96 @@
-import mapboxgl from 'mapbox-gl'
+import mapboxgl, { type TargetFeature } from 'mapbox-gl'
 import { env } from '../../env'
 import { SITES } from '../../config'
-import { buildingHeightAt, pickBuildingPoint, type BuildingCandidate } from '../../utils/buildingPick'
+import { buildingHeightAt, pickBuildingPoint, pointInBuilding, type BuildingCandidate } from '../../utils/buildingPick'
+import type { SightTarget } from './SightPopup'
 
 export interface ExploreMapHandle {
   map: mapboxgl.Map
   /** altitude: Height (m) of the tapped point on a roof or wall; undefined for ground. */
-  onClick(cb: (p: { lat: number; lng: number; altitude?: number }) => void): void
+  onClick(cb: (p: MapPoint) => void): void
+  clearBuildingSelection(): void
   destroy(): void
 }
 
 /** Hidden source used only for building detection. Separate because Standard's internal building data is unavailable via querySourceFeatures. */
 const PICK_SOURCE = 'pick-buildings'
 
-/**
- * e.lngLat is where the line of sight intersects the ground (height 0), so tapping a roof at an angle returns ground behind the building.
- * If a 3D building is at the tapped location, return where the line of sight hits it (such as the roof); otherwise return undefined.
- */
-function pickOnBuilding(
-  map: mapboxgl.Map,
-  e: mapboxgl.MapMouseEvent,
-): { lat: number; lng: number; altitude?: number } | undefined {
-  // Shop and facility icons float above buildings, so the ray misses the building and reaches the ground beyond it.
-  // A POI has its own coordinates; use them when one is tapped.
-  const poi = map
-    .queryRenderedFeatures(e.point, { target: { featuresetId: 'poi', importId: 'basemap' } })
-    .find((f) => f.geometry.type === 'Point')
-  if (poi && poi.geometry.type === 'Point') {
-    const [lng, lat] = poi.geometry.coordinates
-    return { lng, lat }
+type MapPoint = Pick<SightTarget, 'lat' | 'lng' | 'altitude' | 'label' | 'footprint'>
+const BUILDINGS = { featuresetId: 'buildings', importId: 'basemap' }
+
+function buildingAt(map: mapboxgl.Map, point: mapboxgl.Point): TargetFeature | undefined {
+  // Mapbox returns rendered features in front-to-back order.
+  return map.queryRenderedFeatures(point, { target: BUILDINGS })[0]
+}
+
+function sameBuilding(a: TargetFeature | undefined, b: TargetFeature | undefined) {
+  return a === b || (a?.id != null && a.id === b?.id && a.namespace === b.namespace)
+}
+
+/** Use only the highlighted building's geometry to determine the pin position. */
+function pointOnBuilding(map: mapboxgl.Map, e: mapboxgl.MapMouseEvent, feature: TargetFeature): MapPoint | undefined {
+  const [building] = toCandidates([feature])
+  if (!building) return undefined
+  const roof = map.unproject(e.point, building.height)
+  if (pointInBuilding(roof.lng, roof.lat, building.geometry)) {
+    return { lng: roof.lng, lat: roof.lat, altitude: building.height, footprint: building.geometry }
   }
 
-  // Check the source building data as well as rendered 3D buildings.
-  // Detailed 3D models (such as Tokyo skyscrapers) may not be returned by point queries.
-  const candidates = toCandidates([
-    ...(map.queryRenderedFeatures(e.point, {
-      target: { featuresetId: 'buildings', importId: 'basemap' },
-    }) as Feat[]),
-    ...sourceBuildings(map),
-  ])
-  if (!candidates.length) return undefined
+  const hit = pickBuildingAlongRay(map, e.lngLat, [building])
+  if (hit) return hit
 
+  // The footprint and the rendered shape may differ. Keep the pin on this
+  // building by using its nearest roof outline point.
+  const polygons = building.geometry.type === 'Polygon' ? [building.geometry.coordinates] : building.geometry.coordinates
+  let closest: MapPoint | undefined
+  let distance = Infinity
+  for (const [outline] of polygons) {
+    for (const [lng, lat] of outline ?? []) {
+      const d = map.project([lng, lat], building.height).dist(e.point)
+      if (d >= distance) continue
+      closest = { lng, lat, altitude: building.height, footprint: building.geometry }
+      distance = d
+    }
+  }
+  return closest
+}
+
+function pickBuildingAlongRay(map: mapboxgl.Map, lngLat: mapboxgl.LngLat, candidates: BuildingCandidate[]) {
   const camera = map.getFreeCameraOptions().position
-  if (!camera) return undefined
-  const ground = mapboxgl.MercatorCoordinate.fromLngLat(e.lngLat)
-  const metersPerUnit = 1 / ground.meterInMercatorCoordinateUnits()
-  return pickBuildingPoint(camera, ground, metersPerUnit, candidates, (x, y) => {
+  if (!camera || !candidates.length) return undefined
+  const ground = mapboxgl.MercatorCoordinate.fromLngLat(lngLat)
+  return pickBuildingPoint(camera, ground, 1 / ground.meterInMercatorCoordinateUnits(), candidates, (x, y) => {
     const ll = new mapboxgl.MercatorCoordinate(x, y).toLngLat()
     return [ll.lng, ll.lat]
   })
+}
+
+function pickUnhighlightedPoint(map: mapboxgl.Map, e: mapboxgl.MapMouseEvent): MapPoint {
+  const poi = map
+    .queryRenderedFeatures(e.point, { target: { featuresetId: 'poi', importId: 'basemap' } })
+    .find((f) => f.geometry.type === 'Point')
+  if (poi?.geometry.type === 'Point') {
+    const [lng, lat] = poi.geometry.coordinates
+    return { lng, lat, label: typeof poi.properties?.name === 'string' ? poi.properties.name : undefined }
+  }
+  const candidates = toCandidates([
+    ...map.queryRenderedFeatures(e.point, { target: BUILDINGS }),
+    ...sourceBuildings(map),
+  ])
+  return pickBuildingAlongRay(map, e.lngLat, candidates) ?? e.lngLat
+}
+
+function withLandmarkName(map: mapboxgl.Map, point: MapPoint): MapPoint {
+  const footprint = point.footprint
+  if (point.label || !footprint) return point
+  const landmark = map.queryRenderedFeatures({ target: { featuresetId: 'landmark-icons', importId: 'basemap' } })
+    .find((feature) => {
+      if (feature.geometry.type !== 'Point' || typeof (feature.properties?.name_en || feature.properties?.name) !== 'string') return false
+      const [lng, lat] = feature.geometry.coordinates
+      return pointInBuilding(lng, lat, footprint)
+    })
+  const name = landmark?.properties?.name_en || landmark?.properties?.name
+  return typeof name === 'string' ? { ...point, label: name } : point
 }
 
 type Feat = { geometry: { type: string }; properties?: Record<string, unknown> | null }
@@ -84,18 +126,24 @@ export function buildingTopAt(map: mapboxgl.Map, lng: number, lat: number): numb
   return buildingHeightAt(lng, lat, toCandidates(sourceBuildings(map)))
 }
 
-export function createExploreMap(container: HTMLElement): ExploreMapHandle {
+export function createExploreMap(container: HTMLElement, canPick: () => boolean): ExploreMapHandle {
   mapboxgl.accessToken = env.mapboxToken
   const start = SITES[0]
   const map = new mapboxgl.Map({
     container,
-    // Standard includes 3D models for buildings and major landmarks such as Tokyo Tower and Tokyo Skytree.
     style: 'mapbox://styles/mapbox/standard',
     center: [start.lon, start.lat],
     zoom: 15.5,
-    pitch: 60,
+    pitch: 0,
     bearing: 0,
-    language: 'ja',
+    language: 'en',
+    config: {
+      basemap: {
+        colorBuildingHighlight: '#7dd3fc',
+        colorBuildingSelect: '#2563eb',
+        show3dLandmarks: true,
+      },
+    },
   })
   map.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }), 'bottom-right')
 
@@ -112,15 +160,68 @@ export function createExploreMap(container: HTMLElement): ExploreMapHandle {
     })
   })
 
-  let clickCb: ((p: { lat: number; lng: number; altitude?: number }) => void) | undefined
+  let hovered: TargetFeature | undefined
+  let hoverPoint: mapboxgl.Point | undefined
+  let selected: TargetFeature | undefined
+  let hoverFrame: number | undefined
+  const setHovered = (feature?: TargetFeature) => {
+    if (sameBuilding(hovered, feature)) return
+    if (hovered) map.setFeatureState(hovered, { highlight: false })
+    hovered = feature
+    if (feature) map.setFeatureState(feature, { highlight: true })
+    map.getCanvas().style.cursor = feature ? 'pointer' : ''
+  }
+  const clearHover = () => {
+    if (hoverFrame !== undefined) cancelAnimationFrame(hoverFrame)
+    hoverFrame = undefined
+    hoverPoint = undefined
+    setHovered()
+  }
+  const setSelected = (feature?: TargetFeature) => {
+    if (sameBuilding(selected, feature)) return
+    if (selected) map.setFeatureState(selected, { select: false })
+    selected = feature
+    if (feature) map.setFeatureState(feature, { select: true })
+  }
+
+  map.on('mousemove', ({ point }) => {
+    if (hoverFrame !== undefined) cancelAnimationFrame(hoverFrame)
+    hoverFrame = requestAnimationFrame(() => {
+      hoverFrame = undefined
+      if (!canPick() || map.isMoving()) {
+        clearHover()
+        return
+      }
+      hoverPoint = point
+      const feature = buildingAt(map, point)
+      setHovered(feature?.id != null && toCandidates([feature]).length ? feature : undefined)
+    })
+  })
+  map.on('mouseout', clearHover)
+  map.on('movestart', clearHover)
+
+  let clickCb: ((p: MapPoint) => void) | undefined
   map.on('click', (e) => {
-    const p = pickOnBuilding(map, e) ?? e.lngLat
-    clickCb?.({ lat: p.lat, lng: p.lng, altitude: 'altitude' in p ? p.altitude : undefined })
+    if (!canPick()) return
+    if (hovered && hoverPoint?.equals(e.point)) {
+      const point = pointOnBuilding(map, e, hovered)
+      if (point) {
+        setSelected(hovered)
+        clickCb?.(withLandmarkName(map, point))
+        return
+      }
+    }
+    setSelected()
+    clickCb?.(withLandmarkName(map, pickUnhighlightedPoint(map, e)))
   })
 
   return {
     map,
     onClick: (cb) => (clickCb = cb),
-    destroy: () => map.remove(),
+    clearBuildingSelection: () => setSelected(),
+    destroy: () => {
+      clearHover()
+      map.remove()
+    },
   }
 }

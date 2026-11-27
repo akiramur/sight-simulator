@@ -14,10 +14,9 @@ export interface TilesManager {
   all(): Cesium.Cesium3DTileset[]
   /** Currently displayed dataset, or undefined if neither has loaded yet. */
   current(): TilesSource | undefined
+  activeTileset(): Cesium.Cesium3DTileset | undefined
   /** Brightness-adjustment shader for Google tiles, or undefined if Google has not loaded. */
   shader(): Cesium.CustomShader | undefined
-  /** PLATEAU 3D Tiles, or undefined if not loaded. */
-  plateau(): Cesium.Cesium3DTileset | undefined
 }
 
 /**
@@ -35,8 +34,7 @@ export function createTilesManager(
   let plateau: Cesium.Cesium3DTileset | undefined
   let globe: Cesium.Globe | undefined
   let source: TilesSource | undefined
-
-  /** Create Google tiles only when needed; creation starts a session API call, which could fail or incur charges. */
+  /** Create a Google session only when Google is selected for display. */
   async function ensureGoogle() {
     if (google) return
     const created = await createGoogleTileset(viewer)
@@ -51,6 +49,10 @@ export function createTilesManager(
       cacheBytes: TILE_CACHE_BYTES,
       maximumCacheOverflowBytes: TILE_CACHE_OVERFLOW_BYTES,
     })
+    if (viewer.isDestroyed()) {
+      ts.destroy()
+      throw new Error('Sight Mode was closed.')
+    }
     ts.show = false
     scene.primitives.add(ts)
     plateau = ts
@@ -74,27 +76,26 @@ export function createTilesManager(
       try {
         if (next === 'plateau') {
           await ensurePlateau()
-          ensureGlobe().show = true
-          plateau!.show = true
-          if (google) google.show = false
+          ensureGlobe()
         } else {
           await ensureGoogle()
-          if (plateau) plateau.show = false
-          if (globe) globe.show = false
-          google!.show = true
         }
+        if (viewer.isDestroyed()) return 'Sight Mode was closed.'
         source = next
+        if (google) google.show = next === 'google'
+        if (plateau) plateau.show = next === 'plateau'
+        if (globe) globe.show = next === 'plateau'
         return null
       } catch (e) {
-        console.warn('データ切替に失敗', e)
+        console.warn('Could not switch 3D datasets', e)
         return next === 'plateau'
-          ? 'PLATEAU を読み込めません。Cesium ion の Asset Depot で「Japan 3D Buildings」を My Assets に追加し、トークンのアセット権限を確認してください'
+          ? 'Could not load PLATEAU. Add Japan 3D Buildings to My Assets in the Cesium ion Asset Depot and check the token permissions.'
           : String(e)
       }
     },
     all: () => [google, plateau].filter((t): t is Cesium.Cesium3DTileset => !!t),
     current: () => source,
+    activeTileset: () => source === 'google' ? google : source === 'plateau' ? plateau : undefined,
     shader: () => googleShader,
-    plateau: () => plateau,
   }
 }

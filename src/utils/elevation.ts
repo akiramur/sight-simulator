@@ -37,8 +37,8 @@ export function liftAboveSurface(height: number, surface: number | undefined, ey
 
 export interface GroundResolution {
   /** Ellipsoid height (m). */
-  height: number
-  source: 'gsi+geoid' | 'terrain'
+  height: number | null
+  source: 'gsi+geoid' | 'terrain' | 'unavailable'
   note: string
 }
 
@@ -46,8 +46,14 @@ export interface GroundDeps {
   fetchGsi: (lon: number, lat: number) => Promise<{ elevation: number; hsrc: string } | null>
   /** Geoid height (m), or null outside the covered area. */
   geoidAt: (lon: number, lat: number) => number | null
-  /** World Terrain ellipsoid height, treated as 0 if unavailable. */
-  terrainHeight?: (lon: number, lat: number) => Promise<number>
+  /** World Terrain ellipsoid height, or undefined if unavailable. */
+  terrainHeight?: (lon: number, lat: number) => Promise<number | undefined>
+}
+
+function formatDemSource(source: string | undefined): string {
+  const resolution = source?.match(/^\s*(\d+(?:\.\d+)?)\s*m/i)?.[1]
+  const method = source?.includes('レーザ') ? 'LiDAR' : source?.includes('写真測量') ? 'photogrammetry' : undefined
+  return [resolution ? `${resolution} m grid` : undefined, method].filter(Boolean).join(', ')
 }
 
 /**
@@ -60,17 +66,25 @@ export async function resolveGround(lon: number, lat: number, deps: GroundDeps):
     try {
       const gsi = await deps.fetchGsi(lon, lat)
       if (gsi) {
+        const source = formatDemSource(gsi.hsrc)
         return {
           height: gsi.elevation + geoid,
           source: 'gsi+geoid',
-          note: `地理院DEM ${gsi.elevation.toFixed(1)}m + ジオイド ${geoid.toFixed(2)}m（${gsi.hsrc}）`,
+          note: `GSI DEM: ${gsi.elevation.toFixed(1)} m + geoid: ${geoid.toFixed(2)} m${source ? ` (${source})` : ''}`,
         }
       }
     } catch (e) {
-      console.warn('国土地理院 DEM の取得に失敗。World Terrain にフォールバック', e)
+      console.warn('Could not load the GSI DEM. Falling back to World Terrain.', e)
     }
   }
-  const h = deps.terrainHeight ? await deps.terrainHeight(lon, lat) : 0
-  const why = geoid === null ? 'ジオイド対象範囲外' : '地理院DEM取得不可'
-  return { height: h, source: 'terrain', note: `World Terrain ${h.toFixed(1)}m（${why}）` }
+  const why = geoid === null ? 'outside the geoid grid' : 'GSI DEM unavailable'
+  try {
+    const h = await deps.terrainHeight?.(lon, lat)
+    if (h !== undefined && Number.isFinite(h)) {
+      return { height: h, source: 'terrain', note: `World Terrain: ${h.toFixed(1)} m (${why})` }
+    }
+  } catch (e) {
+    console.warn('Could not load elevation from World Terrain.', e)
+  }
+  return { height: null, source: 'unavailable', note: 'Elevation unavailable. Using 0 m as a temporary ground height.' }
 }

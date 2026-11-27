@@ -8,29 +8,29 @@ export function createUsageBox(root: HTMLElement): void {
   const box = document.createElement('div')
   box.className = 'border-t border-white/20 pt-2 text-xs'
   box.innerHTML = `
-    <div class="font-bold">API利用量（積算）</div>
-    <div id="usage-all" class="space-y-0.5 text-white/80">読み込み中…</div>`
+    <div class="font-bold">API usage totals</div>
+    <div id="usage-all" class="space-y-0.5 text-white/80">Loading…</div>`
   root.append(box)
 
   const all = box.querySelector<HTMLElement>('#usage-all')!
 
   const render = (s: Summary | null) => {
     if (!s) {
-      all.textContent = '集計は dev サーバー実行中のみ表示されます'
+      all.textContent = 'Usage totals are available only on the development server.'
       return
     }
     const month = s.months[s.months.length - 1] // Most recent month.
     const free = PRICING.googleFreeRootPerMonth
     all.innerHTML = `
-      <div>Google root: <b>${s.totals.googleRoot}</b> / 概算費用 <b>${usd(s.totals.usd)}</b></div>
-      <div>Google tiles: ${s.totals.googleTile} / ion req: ${s.totals.ionRequests}</div>
+      <div>Google root requests: <b>${s.totals.googleRoot}</b> / estimated cost <b>${usd(s.totals.usd)}</b></div>
+      <div>Google tiles: ${s.totals.googleTile} / ion requests: ${s.totals.ionRequests}</div>
       ${
         month
-          ? `<div>${month.month}: root ${month.root} 件（無料枠 ${free} の残り ${Math.max(0, free - month.root)}）月額 ${usd(month.usd)}</div>`
+          ? `<div>${month.month}: ${month.root} root requests (${Math.max(0, free - month.root)} of ${free} free remaining). Monthly estimate: ${usd(month.usd)}</div>`
           : ''
       }
-      ${s.dayWarnings.map((w) => `<div class="text-amber-300">警告 ${w.day}: root ${w.root} 件（日次上限 ${PRICING.googleRootPerDayLimit}）</div>`).join('')}
-      <div class="text-white/40">ログ=このアプリ経由のみ。請求額は Google Cloud で要確認</div>`
+      ${s.dayWarnings.map((w) => `<div class="text-amber-300">${w.day}: ${w.root} root requests (daily limit: ${PRICING.googleRootPerDayLimit})</div>`).join('')}
+      <div class="text-white/40">Counts cover this app only. Check Google Cloud for actual charges.</div>`
   }
   const refresh = () => void fetchSummary().then(render)
   refresh()

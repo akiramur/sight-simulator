@@ -85,7 +85,7 @@ export function createSightStore(overrides: Partial<SightState> = {}) {
     setFov(fov: number, origin: Origin = 'ui') {
       set({ fov: clamp(fov, FOV_RANGE.min, FOV_RANGE.max), origin })
     },
-    setGround(height: number, note: string) {
+    setGround(height: number | null, note: string) {
       set((s) => withEye(s, { groundHeight: height, groundNote: note }))
     },
     select(selected: NonNullable<SightState['selected']>) {

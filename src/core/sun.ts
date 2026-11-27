@@ -58,10 +58,10 @@ export function applySun(viewer: Cesium.Viewer, date: string, minutes: number): 
 
 /** Seasonal presets (JST dates, 2026). */
 export const SEASON_PRESETS = [
-  { label: '春分', date: '2026-03-20' },
-  { label: '夏至', date: '2026-06-21' },
-  { label: '秋分', date: '2026-09-23' },
-  { label: '冬至', date: '2026-12-22' },
+  { label: 'Spring equinox', date: '2026-03-20' },
+  { label: 'Summer solstice', date: '2026-06-21' },
+  { label: 'Autumn equinox', date: '2026-09-23' },
+  { label: 'Winter solstice', date: '2026-12-22' },
 ] as const
 
 /**

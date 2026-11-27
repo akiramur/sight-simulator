@@ -1,42 +1,50 @@
 import * as Cesium from 'cesium'
 import { offsetLonLat } from '../utils/geo'
-
-export { offsetLonLat }
+import { withTimeout } from '../utils/withTimeout'
 
 /**
- * Check whether the camera is inside a building mesh (roof or wall overhead) and return the forward offset (m) needed to exit.
+ * Sample the displayed dataset and return the forward offset needed to exit.
  * - Returns 0 if already outside.
- * - Returns null if it cannot exit within maxMeters (manual adjustment is required).
+ * - Returns null if it cannot exit within 40m (manual adjustment is required).
  *
  * 3D Tiles have no wall interiors, so consider the camera inside when surface height at its position exceeds camera height.
- * Move an additional margin (m) beyond the exit point to clear the wall.
+ * Choose a measured position beyond the wall instead of adding an unchecked offset.
  */
 export async function findClearOffset(
-  viewer: Cesium.Viewer,
+  scene: Cesium.Scene,
+  tileset: Cesium.Cesium3DTileset | undefined,
   lon: number,
   lat: number,
   cameraHeight: number,
   headingDeg: number,
-  maxMeters = 40,
-  step = 1,
-  margin = 1,
 ): Promise<number | null> {
-  const scene = viewer.scene
-  if (!scene.sampleHeightSupported) return 0
+  if (!scene.sampleHeightSupported) throw new Error('This device cannot inspect building heights.')
+  if (!tileset?.show) throw new Error('No 3D tiles are currently displayed.')
 
-  const count = Math.floor(maxMeters / step) + 1
-  const positions: Cesium.Cartographic[] = []
-  for (let i = 0; i < count; i++) {
-    const p = offsetLonLat(lon, lat, headingDeg, i * step)
-    positions.push(Cesium.Cartographic.fromDegrees(p.lon, p.lat))
+  const outside = (point?: Cesium.Cartographic) => point?.height === undefined || point.height < cameraHeight - 0.5
+  let rejectSample: (error: Error) => void
+  const failed = new Promise<never>((_, reject) => { rejectSample = reject })
+  const removeListener = tileset.tileFailed.addEventListener(() => rejectSample(new Error('Could not load the tiles needed to check building clearance.')))
+  const sample = (positions: Cesium.Cartographic[]) => {
+    if (!tileset.show) throw new Error('The displayed dataset changed.')
+    scene.requestRender()
+    return withTimeout(Promise.race([scene.sampleHeightMostDetailed(positions), failed]), 8000)
   }
+  try {
+    const [origin] = await sample([Cesium.Cartographic.fromDegrees(lon, lat)])
+    if (outside(origin)) return 0
 
-  const sampled = await scene.sampleHeightMostDetailed(positions)
-  for (let i = 0; i < sampled.length; i++) {
-    const surface = sampled[i]?.height
-    if (surface === undefined || surface < cameraHeight - 0.5) {
-      return i === 0 ? 0 : i * step + margin
+    const step = 2
+    const positions = Array.from({ length: 20 }, (_, i) => {
+      const p = offsetLonLat(lon, lat, headingDeg, (i + 1) * step)
+      return Cesium.Cartographic.fromDegrees(p.lon, p.lat)
+    })
+    const sampled = await sample(positions)
+    for (let i = 1; i < sampled.length; i++) {
+      if (outside(sampled[i - 1]) && outside(sampled[i])) return (i + 1) * step
     }
+    return null
+  } finally {
+    removeListener()
   }
-  return null
 }

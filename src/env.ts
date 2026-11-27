@@ -12,6 +12,6 @@ export const env = {
 
 /** Return a message if a required setting for Explore is missing. */
 export function missingRequired(): string | null {
-  if (!env.mapboxToken) return 'VITE_MAPBOX_ACCESS_TOKEN が未設定です。.env.local に Mapbox の public トークン (pk.…) を設定してください。'
+  if (!env.mapboxToken) return 'Set VITE_MAPBOX_ACCESS_TOKEN in .env.local to a public Mapbox token (pk.…).'
   return null
 }
