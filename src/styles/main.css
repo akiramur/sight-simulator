@@ -1,0 +1,13 @@
+@import "tailwindcss";
+/* mapbox-gl.css は @layer 外だと .mapboxgl-map{position:relative} が Tailwind の .absolute に勝つため、components レイヤーに入れる */
+@import "mapbox-gl/dist/mapbox-gl.css" layer(components);
+
+html, body, #app { height: 100%; margin: 0; }
+
+/* ミニマップ表示 (Sight Mode 中) では探索用の UI を隠す */
+[data-mini] .search-root,
+[data-mini] .explore-pin,
+[data-mini] .mapboxgl-popup,
+[data-mini] .mapboxgl-ctrl-bottom-right {
+  display: none !important;
+}

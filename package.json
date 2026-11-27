@@ -1,0 +1,33 @@
+{
+  "name": "sight-simulator",
+  "private": true,
+  "version": "0.0.0",
+  "description": "住所・地点と階数から「その階の窓からの眺望」をブラウザ上で再現するシミュレーター (Mapbox + CesiumJS)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/akiramur/sight-simulator.git"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/check-cesium-boundary.mjs && tsc && vite build",
+    "preview": "vite preview",
+    "usage": "node scripts/usage-summary.ts",
+    "test": "vitest run",
+    "check:boundary": "node scripts/check-cesium-boundary.mjs"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~7.0.2",
+    "vite": "^8.3.6",
+    "vite-plugin-cesium": "^1.2.23",
+    "vitest": "5.1.0"
+  },
+  "dependencies": {
+    "cesium": "1.147.0",
+    "mapbox-gl": "3.34.2",
+    "zustand": "5.1.0"
+  }
+}

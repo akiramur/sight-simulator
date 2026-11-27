@@ -1,0 +1,95 @@
+# sight-simulator
+
+住所・地点から「その階の窓からの眺望」をブラウザ上で再現するシミュレーター。
+Mapbox の地図で場所を選び、CesiumJS の 3D 都市データ上の水平目線視点(Sight Mode)へシームレスに切り替える。
+
+## セットアップ
+
+```bash
+npm install
+cp .env.example .env.local   # 初回のみ。値を入力する
+npm run dev
+```
+
+表示された URL(通常 http://localhost:5173)をブラウザで開く。
+
+### 環境変数(`.env.local`)
+
+| 変数 | 用途 |
+|---|---|
+| `VITE_MAPBOX_ACCESS_TOKEN` | 地図・検索・ミニマップ |
+| `VITE_GOOGLE_MAPS_API_KEY` | Google 3D Tiles(写真ベースの 3D) |
+| `VITE_CESIUM_ION_TOKEN` | Cesium ion(PLATEAU・地形) |
+| `VITE_SIGHT_DEFAULT_TILES` | Sight Mode の既定データ(`google` または `plateau`) |
+| `VITE_ENABLE_MINIMAP` | Sight Mode 内のミニマップ表示(`true` / `false`) |
+
+各 API キー・トークンは自分で取得したものを使う。`.env.local` はコミットしないこと。
+
+## 使い方
+
+1. **場所を探す(Explore)**
+   - 検索ボックスに住所・駅名・施設名を日本語で入力し、候補を選ぶ。地図が移動してピンが立つ。
+   - 地図上の任意の地点をクリックしても選べる。クリック位置の建物を判定し、ピンは屋上の高さに立つ。
+2. **眺望を見る(Sight Mode)**
+   - ポップアップの「この地点の眺望を見る(Sight Mode)」を押す。
+   - 初回のみ Cesium を読み込むため、ロード中は進捗が表示される。
+3. **視点を調整する**(左上のパネル)
+   - 地点: プリセットまたは「地図で指定した地点」
+   - データ: Google 3D Tiles(写真)/ PLATEAU(白モデル+地形)
+   - 階数: 1〜40F(目線の高さは地上から `(階数 - 1) × 3m + 1.5m`)
+   - 方位: 0〜360°
+   - FOV: 視野角
+   - 壁の外へ自動で出す: 視点が建物内部に入ったとき、外壁の外へ押し出す
+   - リアルタイムの影、日時(JST)、季節プリセット、時刻スライダー: 日照・影の確認用
+4. **ミニマップ**
+   - 視点マーカーが方位に追従する。クリック・ドラッグで視点位置を移動できる。
+5. **Explore に戻る**
+   - 最後の視点位置と方位が地図に反映される。
+
+### 共有リンク
+
+Sight Mode 中の URL は `#sight=<緯度>,<経度>,<階数>,<方位>` に自動で更新される。この URL を開くと同じ視点が復元される。
+
+### 単体版
+
+`/sight.html` を開くと、地図なしで Sight Mode だけを使える。
+
+## コマンド
+
+| コマンド | 内容 |
+|---|---|
+| `npm run dev` | 開発サーバー起動 |
+| `npm run build` | Cesium 境界チェック + 型チェック + 本番ビルド |
+| `npm run preview` | 本番ビルドのプレビュー |
+| `npm test` | テスト(vitest) |
+| `npm run check:boundary` | 初期チャンクに Cesium が混入していないかの検査 |
+| `npm run usage` | API 利用量の集計(本番ビルドでは利用量の記録は無効) |
+
+## 構成
+
+```
+src/
+  main.ts                 エントリ(Mapbox の Explore を起動)
+  sight-entry.ts          単体版(sight.html)のエントリ
+  components/
+    AppShell.ts           全体のシェル・モード遷移
+    Mapbox/               Explore 地図、検索、ピン、ポップアップ、ミニマップ
+    Cesium/SightView.ts   Sight Mode(Cesium は遅延ロード)
+  core/                   視点・日照・影・建物内部回避・地面高などのロジック
+  services/               Cesium ローダー、国土地理院 DEM、Mapbox 検索
+  state/                  Zustand(vanilla)のストアと URL 同期
+  ui/                     設定パネル、利用量表示
+  utils/                  標高計算、ジオイド、建物判定などの純粋関数
+```
+
+設計上の要点:
+
+- 初期表示では Cesium を読み込まない。Sight Mode に入るときに初めてロードする。
+- Mapbox と Cesium の共有状態は `src/state/store.ts` の単一ストアに集約する。
+- 地面高は国土地理院 DEM の標高にジオイド高を加えた楕円体高で扱う。
+
+## ライセンス
+
+[MIT License](LICENSE)
+
+Google 3D Tiles、Cesium ion、Mapbox、PLATEAU、国土地理院データを利用する場合は、それぞれの利用規約・帰属表示に従うこと。
