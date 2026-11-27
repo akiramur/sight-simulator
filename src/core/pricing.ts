@@ -1,15 +1,15 @@
 /**
- * 料金定義と利用ログの集計 (ブラウザ / vite dev サーバー / CLI で共有する純粋ロジック)。
+ * Pricing definitions and usage-log aggregation, shared as pure logic by the browser, Vite dev server, and CLI.
  *
- * 出典 (2026-11-07 確認):
+ * Sources (checked 2026-11-07):
  *  - Google: https://developers.google.com/maps/billing-and-pricing/pricing
- *    SKU "Map Tiles API: Photorealistic 3D Tiles" (Enterprise)。無料枠 月1,000イベント。
- *    root tileset リクエスト1回で最大3時間のセッション。タイル取得は日次クォータ対象外。
- *    root は 1 プロジェクトあたり最大 10,000/日。
- *    ※「billable event = root リクエスト」は利用ガイドからの推測。請求は Google Cloud のレポートで要確認。
+ *    SKU "Map Tiles API: Photorealistic 3D Tiles" (Enterprise). Free tier: 1,000 events/month.
+ *    One root tileset request starts a session of up to three hours. Tile fetches are outside the daily quota.
+ *    Up to 10,000 root requests per project per day.
+ *    Note: "billable event = root request" is inferred from the usage guide; verify billing in Google Cloud reports.
  *  - Cesium ion: https://cesium.com/platform/cesium-ion/pricing/
- *    Community(無料): 月 15GB ストリーミング / Google 3D Tiles 1,000 root tiles (ion 経由時)
- *    ※ 本アプリは Google キー直接利用のため、ion 側の Google 枠は消費しない想定。
+ *    Community (free): 15GB streaming/month / 1,000 Google 3D Tiles root tiles when routed through ion.
+ *    This app uses a direct Google key, so it is not expected to consume ion's Google allowance.
  */
 export const PRICING = {
   googleFreeRootPerMonth: 1000,
@@ -59,13 +59,13 @@ export interface Summary {
   dayWarnings: { day: string; root: number }[]
 }
 
-/** 無料枠控除後 n 件目の root 1件あたりの単価 (USD) */
+/** Unit price (USD) for the nth root request after the free tier is exhausted. */
 export function unitUsd(billedIndex: number): number {
   for (const t of PRICING.googleTiers) if (billedIndex <= t.upTo) return t.usdPer1000 / 1000
   return PRICING.googleTiers[PRICING.googleTiers.length - 1].usdPer1000 / 1000
 }
 
-/** ログを時系列に処理し、無料枠・段階単価を月間累計で適用して各セッションへ限界費用を割り当てる */
+/** Process logs chronologically, apply monthly free tiers and tiered pricing, and assign marginal cost to each session. */
 export function summarize(input: LogRecord[]): Summary {
   const records = [...input].sort((a, b) => a.ts.localeCompare(b.ts))
   const sessions = new Map<string, SessionRow & { memos: Set<string> }>()
@@ -74,7 +74,7 @@ export function summarize(input: LogRecord[]): Summary {
   const totals = { googleRoot: 0, googleTile: 0, ionRequests: 0, usd: 0 }
 
   for (const r of records) {
-    const key = r.session ?? r.task ?? 'unknown' // 旧形式ログは task をキーにする
+    const key = r.session ?? r.task ?? 'unknown' // Use task as the key for legacy log entries.
     const s = sessions.get(key) ?? {
       session: key,
       memo: '',

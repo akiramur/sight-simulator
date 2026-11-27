@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildingHeightAt, pickBuildingPoint, pointInBuilding, type BuildingCandidate } from './buildingPick'
 
-// 単純化のため lng/lat = メルカトル x/y、1 単位 = 1m とみなす
+// For simplicity, treat lng/lat as Mercator x/y and each unit as 1m.
 const unproject = (x: number, y: number): [number, number] => [x, y]
 const square = (x0: number, y0: number, x1: number, y1: number): BuildingCandidate['geometry'] => ({
   type: 'Polygon',
@@ -24,10 +24,10 @@ describe('pointInBuilding', () => {
 })
 
 describe('pickBuildingPoint', () => {
-  // カメラ (0,0) 高さ 100m。視線は地面の (40, 0) に当たる → 傾き 100m 下るごとに 40m 進む
+  // Camera at (0,0), height 100m. The ray hits ground at (40,0), advancing 40m for each 100m of descent.
   const camera = { x: 0, y: 0, z: 100 }
   const ground = { x: 40, y: 0 }
-  // 高さ 50m の建物 x:15..25 → 高さ 50m の点は x=20 (屋根の真ん中)
+  // A 50m-high building at x:15..25; the ray hits its roof at x=20 (the midpoint).
   const building: BuildingCandidate = { geometry: square(15, -5, 25, 5), height: 50, minHeight: 0 }
 
   it('屋根をタップすると地面ではなく屋根の位置になる', () => {
@@ -43,7 +43,7 @@ describe('pickBuildingPoint', () => {
   })
 
   it('壁をタップすると壁の位置 (屋根より下) になる', () => {
-    // 高さ 50m の建物 x:28..38 → 視線は屋根より先 (x=20 付近) を抜け、x=28 で壁に入る (高さ 100-28*2.5=30m)
+    // A 50m-high building at x:28..38; the ray passes its roof near x=20, then hits the wall at x=28 (height 100-28*2.5=30m).
     const wall = { geometry: square(28, -5, 38, 5), height: 50, minHeight: 0 }
     const p = pickBuildingPoint(camera, ground, 1, [wall], unproject)
     expect(p!.lng).toBeCloseTo(28, 0)

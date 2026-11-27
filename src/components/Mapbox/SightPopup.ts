@@ -2,16 +2,16 @@ export interface SightTarget {
   lat: number
   lng: number
   label?: string
-  /** 初期方位 (度)。未指定なら呼び出し側が地図の向きなどで補う */
+  /** Initial heading (degrees); caller supplies a fallback such as the map heading if omitted. */
   heading?: number
-  /** 初期階数 (展望台プリセットなど)。未指定なら Sight 側の既定 */
+  /** Initial floor (for observatory presets, etc.); defaults to the Sight Mode setting. */
   floor?: number
-  /** 表示するマーカーの高さ (m)。未指定なら、その地点の建物の屋上 (建物がなければ地面) */
+  /** Marker display height (m); defaults to the building roof at the location, or ground if no building exists. */
   altitude?: number
   source: 'search' | 'click' | 'preset'
 }
 
-/** ポップアップ本文 (DOM)。ボタンで onEnter を呼ぶだけで、遷移の実体は持たない */
+/** Popup content (DOM). The button only calls onEnter; transition logic lives elsewhere. */
 export function createSightPopupContent(t: SightTarget, onEnter: () => void): HTMLElement {
   const el = document.createElement('div')
   el.className = 'min-w-48 text-sm'

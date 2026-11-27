@@ -1,6 +1,6 @@
-// 3D Tiles のメモリ予算。Cesium 既定は cacheBytes 512MB + 超過 512MB で、実測では PLATEAU 単独でも 620MB を超えた。
-// cacheBytes は「描画に使っていないタイルをこの量まで残す」目標値 (視界内のタイルは超えても保持される)。
-// import type のみ。cesium には依存しない。
+// 3D Tiles memory budget. Cesium defaults to cacheBytes 512MB plus 512MB overflow; PLATEAU alone exceeded 620MB in measurements.
+// cacheBytes is the target amount of unused tiles to retain; visible tiles may push usage above this value.
+// Type-only import; this module does not depend on Cesium at runtime.
 const mobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)
 
 export const TILE_CACHE_BYTES = (mobile ? 128 : 256) * 1024 * 1024

@@ -60,13 +60,13 @@ describe('resolveGround', () => {
   })
 })
 
-// 単体版の floorToHeight ( ground + (floor-1)*3.0 + 1.5 ) と既存 5 地点 × 階数で完全一致する
+// Match the standalone floorToHeight (ground + (floor-1)*3.0 + 1.5) exactly for the five existing sites and their floors.
 describe('単体版との互換', () => {
   const legacy = (floor: number, ground: number) => ground + (floor - 1) * 3.0 + 1.5
   for (const site of SITES) {
     for (const floor of [1, 10, 30]) {
       it(`${site.id} ${floor}F`, () => {
-        const ground = 20 + site.lat // 地点ごとに異なる適当な地面高
+    const ground = 20 + site.lat // Arbitrary ground height that varies by site.
         expect(floorToEllipsoidHeight(floor, ground)).toBe(legacy(floor, ground))
       })
     }
@@ -75,7 +75,7 @@ describe('単体版との互換', () => {
 
 describe('liftAboveSurface', () => {
   it('描画地形より下なら、地形 + 目線高まで持ち上げる', () => {
-    // 東京タワー 3F の実測: カメラ 62.7m / 描画地形 67.2m
+    // Tokyo Tower 3F measurement: camera at 62.7m / rendered terrain at 67.2m.
     expect(liftAboveSurface(62.7, 67.2)).toBeCloseTo(68.7, 10)
   })
   it('地形より上なら変えない', () => {

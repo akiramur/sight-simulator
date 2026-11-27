@@ -1,13 +1,13 @@
-// Cesium 非依存の地理ユーティリティ (Mapbox 側・単体テストからも使う)
+// Cesium-independent geographic utilities, also used by Mapbox and unit tests.
 const M_PER_DEG_LAT = 111_320
 const toRad = (d: number) => (d * Math.PI) / 180
 
-/** 方位を [0, 360) に正規化 */
+/** Normalize a heading to [0, 360). */
 export function normalizeHeading(deg: number): number {
   return ((deg % 360) + 360) % 360
 }
 
-/** 経緯度を、方位 heading(度, 北=0 東=90) へ distance(m) だけ進めた点 (近距離用の平面近似) */
+/** Move a longitude/latitude point by distance (m) along heading (degrees; north=0, east=90), using a local planar approximation. */
 export function offsetLonLat(
   lon: number,
   lat: number,

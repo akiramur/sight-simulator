@@ -1,14 +1,14 @@
-// 探索 (Mapbox) ↔ 眺望 (Cesium) のモード遷移を司る。cesium は静的 import しない (動的 import は cesiumLoader 経由)。
+// Manages transitions between Explore (Mapbox) and Sight (Cesium). Never statically import Cesium; load it via cesiumLoader.
 import { loadSightView } from '../services/cesiumLoader'
-import type { SightHandle } from './Cesium/SightView' // 型のみ (実行時には消える)
+import type { SightHandle } from './Cesium/SightView' // Type only; removed at runtime.
 import type { SightStore } from '../state/store'
 import type { ExploreMapHandle } from './Mapbox/ExploreMap'
 import { env } from '../env'
 
 export interface Shell {
-  /** 探索側の地図コンテナ (検索ボックスなどを載せる) */
+  /** Explore map container (holds the search box, etc.). */
   exploreEl: HTMLElement
-  /** 地図の準備後に呼ぶ */
+  /** Called after the map is ready. */
   attachExplore(explore: ExploreMapHandle, mini?: { focusView(): void }): void
   enterSight(t: { lat: number; lng: number; heading: number; floor?: number }): Promise<void>
   exitSight(): Promise<void>
@@ -16,18 +16,18 @@ export interface Shell {
 
 export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
   const { store, actions } = sight
-  // overflow-hidden はコードからのスクロール (focus() や scrollIntoView) を止めないため、clip を使う。
-  // 画面外のポップアップへフォーカスが当たったときに内容ごとスクロールされて、地図が白く見える不具合を防ぐ
+  // Use clip because overflow-hidden does not prevent programmatic scrolling (focus() or scrollIntoView).
+  // This prevents the page from scrolling to an offscreen popup and making the map appear blank.
   app.className = 'relative h-full w-full overflow-clip'
   const exploreEl = document.createElement('div')
-  // Mapbox が付ける mapboxgl-map クラスを消さないよう、クラスは上書きせず出し入れする (下の setMini)
+  // Preserve Mapbox's mapboxgl-map class by adding/removing classes rather than replacing them (see setMini below).
   exploreEl.className = 'absolute inset-0 overflow-clip'
   const EXPLORE_FULL = ['inset-0']
   const EXPLORE_MINI = ['bottom-4', 'right-4', 'z-30', 'h-52', 'w-72', 'rounded-lg', 'border-2', 'border-white', 'shadow-xl']
   const sightEl = document.createElement('div')
   sightEl.className = 'absolute inset-0 z-20 hidden bg-black opacity-0 transition-opacity duration-500'
   const overlay = document.createElement('div')
-  // 読み込み中は地図の操作 (クリックで別の地点を選ぶ等) を止める透明なブロッカー
+  // Transparent blocker that prevents map interaction (such as selecting another point) while loading.
   overlay.className = 'absolute inset-0 z-40 hidden flex-col items-center justify-center gap-3 bg-black/10 text-white'
   app.append(exploreEl, sightEl, overlay)
 
@@ -38,7 +38,7 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
   backBtn.textContent = '← 探索に戻る'
   app.append(backBtn)
 
-  // 降下後、目線位置の周辺タイルが揃うまでの案内 (操作は妨げない)
+  // Non-blocking notice shown after descent while tiles around eye level load.
   const hint = document.createElement('div')
   hint.className =
     'pointer-events-none absolute bottom-6 left-1/2 z-30 hidden -translate-x-1/2 rounded-full bg-black/70 px-4 py-2 text-xs text-white shadow'
@@ -49,15 +49,15 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
   let explore: ExploreMapHandle | undefined
   let handle: SightHandle | undefined
   let mini: { focusView(): void } | undefined
-  let busy = false // 遷移アニメーション中は新しい遷移を受け付けない
+  let busy = false // Do not start another transition while an animation is running.
 
-  /** hidden: 非表示 / ghost: 描画はするが透明 (裏で準備) / fading: 見えているが操作不可 / live: 通常 */
+  /** hidden: hidden / ghost: rendered but transparent (preparing in background) / fading: visible but not interactive / live: normal */
   const setSight = (v: 'hidden' | 'ghost' | 'fading' | 'live') => {
     sightEl.classList.toggle('hidden', v === 'hidden')
     sightEl.classList.toggle('opacity-0', v === 'hidden' || v === 'ghost')
     sightEl.classList.toggle('pointer-events-none', v === 'ghost' || v === 'fading')
   }
-  /** 探索用の地図コンテナを、眺望中は右下のミニマップへ縮小する (同じ Map インスタンスを resize するだけ) */
+  /** Shrink the Explore map container into a bottom-right minimap during Sight Mode, reusing the same Map instance. */
   const setMini = (on: boolean) => {
     if (on) {
       if (env.enableMinimap) {
@@ -65,7 +65,7 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
         exploreEl.classList.add(...EXPLORE_MINI)
         exploreEl.dataset.mini = '1'
       } else {
-        exploreEl.classList.add('hidden') // VITE_ENABLE_MINIMAP=false: Sight 中は Mapbox を完全に隠す
+        exploreEl.classList.add('hidden') // With VITE_ENABLE_MINIMAP=false, hide Mapbox completely during Sight Mode.
       }
     } else {
       exploreEl.classList.remove(...EXPLORE_MINI, 'hidden')
@@ -75,7 +75,7 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
     explore?.map.resize()
     setMapLight(on)
   }
-  /** ミニマップ中は真上からの小さな表示なので、Standard スタイルの 3D 建物・ランドマークを切って GPU 負荷を下げる */
+  /** Reduce GPU load in the small top-down minimap by disabling 3D buildings and landmarks in the Standard style. */
   const setMapLight = (light: boolean) => {
     const map = explore?.map
     if (!map) return
@@ -83,7 +83,7 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
       try {
         map.setConfigProperty('basemap', 'show3dObjects', !light)
       } catch {
-        // スタイルに無い設定は無視 (描画には影響しない)
+        // Ignore settings absent from the style; they do not affect rendering.
       }
     }
     if (map.isStyleLoaded()) apply()
@@ -131,13 +131,13 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
     },
 
     async enterSight(t) {
-      if (busy || store.getState().mode !== 'explore') return // 遷移中・眺望中の二重起動を防ぐ
+      if (busy || store.getState().mode !== 'explore') return // Prevent duplicate launches during a transition or Sight Mode.
       busy = true
       actions.enterSight(t)
       showLoading(handle ? '眺望モードを開いています…' : '眺望モード (3D) を読み込み中…')
-      // Mapbox 側は対象へ寄って向きを合わせる (Cesium の準備中の見せ場。読み込みの待ちを隠す)
+      // Move and orient Mapbox toward the target while Cesium prepares, masking its loading time.
       explore?.map.easeTo({ center: [t.lng, t.lat], zoom: 18, pitch: 60, bearing: t.heading, duration: 900 })
-      setSight('ghost') // Cesium は表示状態でサイズを測るため、透明のまま先に表示する
+      setSight('ghost') // Cesium needs a visible element to measure its size, so show it transparently first.
       try {
         if (!handle) {
           actions.setCesiumStatus('loading')
@@ -145,24 +145,24 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
           handle = await mod.mountSightView(sightEl, t, sight)
         }
         handle.resume()
-        await handle.goTo(t, { aerial: true }) // 俯瞰位置に置く
+      await handle.goTo(t, { aerial: true }) // Move to the aerial position.
         await handle.whenTilesLoaded()
         actions.setCesiumStatus('ready')
         hideOverlay()
-        setSight('fading') // 400〜500ms かけて Mapbox から Cesium へクロスフェード
+      setSight('fading') // Crossfade from Mapbox to Cesium over 400–500ms.
         await sleep(500)
-        await handle.descend() // 俯瞰 → 目線位置へ降下
+      await handle.descend() // Descend from the aerial position to eye level.
         setSight('live')
         setMini(true)
         actions.setMode('sight')
         mini?.focusView()
-        // 降下前のタイル待ちは俯瞰位置の分だけ。目線位置のタイルは降下後に届くので、揃うまで案内を出す
+      // Before descent, wait only for aerial-view tiles. Eye-level tiles arrive after descent, so show a notice until they load.
         setHint(true)
         void handle.whenTilesLoaded(10000).then(() => setHint(false))
         backBtn.classList.remove('hidden')
       } catch (e) {
         console.error('Sight Mode の起動に失敗', e)
-        if (!handle) sightEl.replaceChildren() // 途中まで作った DOM を残さない (再試行で二重にならないように)
+        if (!handle) sightEl.replaceChildren() // Remove partial DOM to prevent duplicates on retry.
         setSight('hidden')
         const msg = e instanceof Error ? e.message : String(e)
         actions.setCesiumStatus(handle ? 'ready' : 'error', msg)
@@ -180,7 +180,7 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
       const v = handle.getView()
       backBtn.classList.add('hidden')
       setSight('fading')
-      // 眺望で変えた位置・向きを、隠れている間に地図へ引き継ぐ (先にミニマップを全画面へ戻す)
+      // Transfer the location and heading changed in Sight Mode back to the map while hidden (restore full map first).
       setMini(false)
       explore?.map.jumpTo({
         center: [v.lng, v.lat],
@@ -188,9 +188,9 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
         pitch: 60,
         zoom: Math.max(explore.map.getZoom(), 17),
       })
-      setSight('ghost') // opacity 1 → 0 のフェードアウト
+      setSight('ghost') // Fade out from opacity 1 to 0.
       await sleep(520)
-      handle.pause() // Viewer は破棄せず描画だけ止める
+      handle.pause() // Stop rendering without destroying the Viewer.
       setSight('hidden')
       actions.exitSight({ lat: v.lat, lng: v.lng, heading: v.heading })
       busy = false

@@ -1,9 +1,9 @@
 import mapboxgl from 'mapbox-gl'
 
-const SIZE = 96 // px (扇形の外接正方形)
-const R = 44 // 扇形の半径
+const SIZE = 96 // px (bounding square of the sector).
+const R = 44 // Sector radius.
 
-/** 視点位置と向きを示すマーカー。FOV を扇形の開き角で表し、heading で回転する */
+/** Marker for viewpoint and heading. FOV is shown as a sector angle, rotated by heading. */
 export function createViewMarker(opts: { onDragEnd: (p: { lat: number; lng: number }) => void }) {
   const el = document.createElement('div')
   el.style.cssText = `width:${SIZE}px;height:${SIZE}px;cursor:grab`
@@ -14,7 +14,7 @@ export function createViewMarker(opts: { onDragEnd: (p: { lat: number; lng: numb
     </svg>`
   const wedge = el.querySelector<SVGPathElement>('[data-wedge]')!
 
-  /** 真上 (北) を向いた扇形。回転は Marker 側 (rotation) に任せる */
+  /** Sector points north by default; rotation is handled by the Marker. */
   const setFov = (fovDeg: number) => {
     const a = (fovDeg / 2) * (Math.PI / 180)
     const x = Math.sin(a) * R

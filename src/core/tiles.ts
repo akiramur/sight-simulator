@@ -4,26 +4,26 @@ import { createGoogleTileset } from './viewer'
 
 export type TilesSource = 'google' | 'plateau'
 
-/** Cesium ion の「Japan 3D Buildings」(PLATEAU 由来, Cesium 側でタイル化)。Asset Depot で My Assets に追加が必要。 */
+/** Cesium ion's "Japan 3D Buildings" (derived from PLATEAU and tiled by Cesium). Add it to My Assets in Asset Depot. */
 export const PLATEAU_ION_ASSET_ID = 2602291
 
 export interface TilesManager {
-  /** 表示するデータを切り替える。失敗時はエラーメッセージ (切替は行われない)。成功時は null */
+  /** Switch the displayed dataset. Returns an error message on failure (without switching), or null on success. */
   set(source: TilesSource): Promise<string | null>
-  /** 作成済みの 3D Tiles (影の設定などに使う) */
+  /** Created 3D Tilesets, used for settings such as shadows. */
   all(): Cesium.Cesium3DTileset[]
-  /** 表示中のデータ。まだどちらも読み込めていなければ undefined */
+  /** Currently displayed dataset, or undefined if neither has loaded yet. */
   current(): TilesSource | undefined
-  /** Google タイルの明るさ調整用シェーダー (Google 未読み込みなら undefined) */
+  /** Brightness-adjustment shader for Google tiles, or undefined if Google has not loaded. */
   shader(): Cesium.CustomShader | undefined
-  /** PLATEAU の 3D Tiles (未読み込みなら undefined) */
+  /** PLATEAU 3D Tiles, or undefined if not loaded. */
   plateau(): Cesium.Cesium3DTileset | undefined
 }
 
 /**
- * Google 3D Tiles (地表を含む。使うときに作成) と PLATEAU (建物のみ → 地形+衛星画像の globe が必要) の切替。
- * - google: globe を非表示、Google タイルを表示
- * - plateau: globe(World Terrain + 衛星画像) と PLATEAU を表示、Google を非表示
+ * Switch between Google 3D Tiles (includes the ground; created on demand) and PLATEAU (buildings only; requires terrain and imagery).
+ * - google: hide the globe and show Google tiles
+ * - plateau: show the globe (World Terrain + imagery) and PLATEAU; hide Google tiles
  */
 export function createTilesManager(
   viewer: Cesium.Viewer,
@@ -36,7 +36,7 @@ export function createTilesManager(
   let globe: Cesium.Globe | undefined
   let source: TilesSource | undefined
 
-  /** Google は使うときに初めて作る (作成時にセッション API を呼ぶため。使わないのに失敗・課金されるのを避ける) */
+  /** Create Google tiles only when needed; creation starts a session API call, which could fail or incur charges. */
   async function ensureGoogle() {
     if (google) return
     const created = await createGoogleTileset(viewer)
@@ -60,7 +60,7 @@ export function createTilesManager(
     if (globe) return globe
     const g = new Cesium.Globe(Cesium.Ellipsoid.WGS84)
     g.depthTestAgainstTerrain = true
-    g.enableLighting = true // 太陽の向きで昼夜・日向日陰が付く
+    g.enableLighting = true // Apply day/night and lighting based on the sun direction.
     if (terrain) g.terrainProvider = terrain
     g.imageryLayers.add(Cesium.ImageryLayer.fromWorldImagery({}))
     scene.globe = g

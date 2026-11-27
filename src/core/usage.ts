@@ -1,10 +1,10 @@
 /**
- * API 利用量トラッカー (ブラウザ側)。
- * 課金単位のリクエスト数を数え、dev サーバー経由で logs/usage-log.jsonl に追記する。
- * 料金・集計ロジックは pricing.ts を参照。
+ * Browser-side API usage tracker.
+ * Count billable requests and append them to logs/usage-log.jsonl via the dev server.
+ * See pricing.ts for pricing and aggregation logic.
  *
- * - Google Map Tiles API (Photorealistic 3D Tiles) は「root tileset リクエスト」を課金単位と想定。
- * - Cesium ion は cesium.com ドメインへのリクエスト数のみ数える (課金はプラン依存)。
+ * - Google Map Tiles API (Photorealistic 3D Tiles) is assumed to bill per root tileset request.
+ * - For Cesium ion, count requests to the cesium.com domain only (billing depends on the plan).
  */
 import type { Summary } from './pricing'
 
@@ -16,12 +16,12 @@ export interface UsageCounts {
 
 const empty = (): UsageCounts => ({ googleRoot: 0, googleTile: 0, ionRequests: 0 })
 
-// セッションID: ページ読み込み時刻 (ローカル時刻)。作業名を付けなくても時刻で区別できる。
+// Session ID: page load time in local time, which distinguishes sessions without a task name.
 const pad = (n: number) => String(n).padStart(2, '0')
 const now = new Date()
 export const SESSION_ID = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
 
-let pending = empty() // 未送信の差分
+let pending = empty() // Unsent increments.
 
 function classify(url: string): keyof UsageCounts | null {
   let u: URL
@@ -37,7 +37,7 @@ function classify(url: string): keyof UsageCounts | null {
   return null
 }
 
-/** 未送信の差分をログへ送る。送信完了(または不要)で resolve */
+/** Write pending increments to the log; resolves when done or when no write is needed. */
 export function flushUsage(useBeacon = false): Promise<void> {
   if (!pending.googleRoot && !pending.googleTile && !pending.ionRequests) return Promise.resolve()
   const body = JSON.stringify({ ts: new Date().toISOString(), session: SESSION_ID, ...pending })
@@ -51,7 +51,7 @@ export function flushUsage(useBeacon = false): Promise<void> {
     .catch(() => undefined)
 }
 
-/** これまでの積算 (ログ全体の集計)。dev サーバー以外では null */
+/** Cumulative total from the full log, or null outside the dev server. */
 export async function fetchSummary(): Promise<Summary | null> {
   if (!import.meta.env.DEV) return null
   try {
@@ -64,7 +64,7 @@ export async function fetchSummary(): Promise<Summary | null> {
 }
 
 export function startUsageTracking(): void {
-  if (!import.meta.env.DEV) return // 記録先 (/__usage) は dev サーバー専用。本番では計測も送信もしない
+if (!import.meta.env.DEV) return // The /__usage endpoint is dev-only; production does not track or send usage.
   const handle = (entry: PerformanceEntry) => {
     const kind = classify(entry.name)
     if (!kind) return

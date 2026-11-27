@@ -1,5 +1,5 @@
-// 国土地理院ジオイド API (GSIGEO2011) から格子を取得して src/data/geoid-kanto.json に保存する。
-// ブラウザからは CORS で呼べないので、事前に Node で生成して同梱する。範囲を広げるときは下の定数を変える。
+// Fetch the grid from the GSI geoid API (GSIGEO2011) and save it to src/data/geoid-kanto.json.
+// CORS prevents browser requests, so generate and bundle it with Node in advance. Change the constants below to extend coverage.
 import { writeFileSync } from 'node:fs'
 
 const LAT0 = 34.8, LAT1 = 36.4, LON0 = 138.6, LON1 = 140.4, STEP = 0.1

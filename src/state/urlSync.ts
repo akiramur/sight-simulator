@@ -1,4 +1,4 @@
-// 共有リンク: #sight=<lat>,<lng>,<floor>,<heading>。Sight Mode 中の視点を URL に反映し、開いたときに復元する。
+// Share links use #sight=<lat>,<lng>,<floor>,<heading>. Keep the Sight Mode viewpoint in the URL and restore it on load.
 import { FLOOR_RANGE } from '../config'
 import type { SightStore } from './store'
 
@@ -15,7 +15,7 @@ export function formatSightHash(v: SightLink): string {
   return `${PREFIX}${v.lat.toFixed(6)},${v.lng.toFixed(6)},${v.floor},${Math.round(v.heading) % 360}`
 }
 
-/** 不正な値 (範囲外・数値でない・要素数違い) は null。floor は範囲内に収める必要はなく、範囲外なら無効 */
+/** Return null for invalid values (out of range, non-numeric, or wrong number of fields). Floor values outside the allowed range are invalid. */
 export function parseSightHash(hash: string): SightLink | null {
   if (!hash.startsWith(PREFIX)) return null
   const parts = hash.slice(PREFIX.length).split(',')
@@ -27,7 +27,7 @@ export function parseSightHash(hash: string): SightLink | null {
   return { lat, lng, floor, heading: ((heading % 360) + 360) % 360 }
 }
 
-/** store の変化を URL へ反映する (履歴は増やさない)。Sight を出たらハッシュを消す */
+/** Reflect store changes in the URL without adding history entries. Clear the hash when leaving Sight Mode. */
 export function createUrlSync({ store }: SightStore) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const clear = () => history.replaceState(null, '', location.pathname + location.search)
@@ -37,7 +37,7 @@ export function createUrlSync({ store }: SightStore) {
       timer = setTimeout(() => {
         const cur = store.getState()
         if (cur.mode === 'sight') history.replaceState(null, '', formatSightHash(cur))
-      }, 300) // スライダー操作中の連続更新をまとめる
+}, 300) // Coalesce repeated updates while the slider is moving.
     } else if (s.mode === 'explore' && prev.mode === 'sight') {
       clearTimeout(timer)
       if (location.hash.startsWith(PREFIX)) clear()

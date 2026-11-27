@@ -1,6 +1,6 @@
-// 初期バンドル (src/main.ts から静的 import でたどれる範囲) に cesium が入っていないことを検査する。
-// 動的 import() と `import type` は辿らない (前者は別チャンク、後者は実行時に消える)。
-// 初期チャンクに Cesium が混入していないかの自動チェック。違反があれば import の経路を表示して exit 1。
+// Check that Cesium is absent from the initial bundle (the modules statically reachable from src/main.ts).
+// Do not follow dynamic import() (separate chunks) or `import type` (erased at runtime).
+// If Cesium appears in the initial chunk, print the import path and exit with status 1.
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 
@@ -9,7 +9,7 @@ const ENTRY = 'src/main.ts'
 
 const isCesium = (spec) => spec === 'cesium' || spec.startsWith('cesium/')
 
-/** 静的な値の import / re-export の指定子を列挙 (import type は除く) */
+/** List static value import/re-export specifiers, excluding import type. */
 function staticImports(code) {
   const specs = []
   const from = /(?:^|\n)\s*(?:import|export)\s+(type\s+)?([^;'"]*?)\bfrom\s+['"]([^'"]+)['"]/g
@@ -24,7 +24,7 @@ function resolveRelative(fromFile, spec) {
   for (const c of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')]) {
     if (existsSync(c) && /\.(ts|tsx|js|mjs)$/.test(c)) return c
   }
-  return null // css / json / 画像などは辿らない
+  return null // Do not traverse CSS, JSON, images, etc.
 }
 
 const entry = resolve(ROOT, ENTRY)

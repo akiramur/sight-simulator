@@ -1,13 +1,13 @@
-/** Mapbox の建物フィーチャ (フットプリント + 高さ) */
+/** Mapbox building feature (footprint and height). */
 export interface BuildingCandidate {
   geometry: { type: 'Polygon'; coordinates: number[][][] } | { type: 'MultiPolygon'; coordinates: number[][][][] }
-  /** 屋根の高さ (m) */
+  /** Roof height (m). */
   height: number
-  /** 建物の下端の高さ (m)。浮いた部分 (渡り廊下など) 用 */
+  /** Building base height (m), for elevated parts such as skybridges. */
   minHeight: number
 }
 
-/** メルカトル座標 (Mapbox の MercatorCoordinate と同じ 0..1 の単位。z も同じ単位) */
+/** Mercator coordinates in the same 0..1 units as Mapbox MercatorCoordinate (including z). */
 export interface MercatorXYZ {
   x: number
   y: number
@@ -28,7 +28,7 @@ function inRing(lng: number, lat: number, ring: number[][]): boolean {
 
 function inPolygon(lng: number, lat: number, rings: number[][][]): boolean {
   if (!rings.length || !inRing(lng, lat, rings[0])) return false
-  return !rings.slice(1).some((hole) => inRing(lng, lat, hole)) // 穴 (中庭) は除く
+  return !rings.slice(1).some((hole) => inRing(lng, lat, hole)) // Exclude holes (courtyards).
 }
 
 type BBox = [number, number, number, number] // minX, minY, maxX, maxY
@@ -47,7 +47,7 @@ function geometryBBox(g: BuildingCandidate['geometry']): BBox {
   return box
 }
 
-/** 線分 (x0,y0)-(x1,y1) が bbox と交わるか (Liang-Barsky) */
+/** Check whether segment (x0,y0)-(x1,y1) intersects a bounding box (Liang-Barsky). */
 function segmentHitsBBox(x0: number, y0: number, x1: number, y1: number, b: BBox): boolean {
   let t0 = 0
   let t1 = 1
@@ -75,16 +75,16 @@ export function pointInBuilding(lng: number, lat: number, g: BuildingCandidate['
 }
 
 /**
- * タップした視線 (カメラ → 地面ヒット点) を建物の上から下へたどり、最初に建物の中へ入る点を返す。
- * 屋根をタップしたときは屋根上の点、壁をタップしたときは壁の位置になる。どの建物にも当たらなければ undefined。
+ * Trace the tapped line of sight (camera → ground hit) from above a building downward and return the first point inside a building.
+ * A roof tap returns a point on the roof; a wall tap returns a point on the wall. Returns undefined if no building is hit.
  *
- * Mapbox の click イベントの lngLat は視線と地面 (高さ 0) の交点なので、
- * 3D 建物は素通りして建物の奥の地面が選ばれてしまう。その補正に使う。
+ * Mapbox click event lngLat is where the line of sight intersects the ground (height 0),
+ * so it passes through 3D buildings and selects ground beyond them. Use this function to correct that.
  *
- * @param camera カメラ位置 (メルカトル座標)
- * @param ground 視線が地面に当たる点 (メルカトル座標の x, y)
- * @param metersPerUnit メルカトル 1 単位あたりの m (= 1 / meterInMercatorCoordinateUnits)
- * @param unproject メルカトル x, y → [lng, lat]
+ * @param camera Camera position (Mercator coordinates).
+ * @param ground Point where the line of sight hits ground (Mercator x, y).
+ * @param metersPerUnit Meters per Mercator unit (= 1 / meterInMercatorCoordinateUnits).
+ * @param unproject Convert Mercator x, y to [lng, lat].
  */
 export function pickBuildingPoint(
   camera: MercatorXYZ,
@@ -95,7 +95,7 @@ export function pickBuildingPoint(
 ): { lng: number; lat: number; altitude: number } | undefined {
   const camAlt = camera.z * metersPerUnit
   let best: { lng: number; lat: number; altitude: number } | undefined
-  // 視線を真上から見た線分。これと重ならない建物は高さ方向のサンプリングを省く (候補が数千件になりうるため)
+  // Line segment of the view ray seen from above. Skip height sampling for buildings it does not overlap; there may be thousands.
   const [cx, cy] = unproject(camera.x, camera.y)
   const [gx, gy] = unproject(ground.x, ground.y)
 
@@ -105,13 +105,13 @@ export function pickBuildingPoint(
     if (!(top > c.minHeight)) continue
     for (let i = 0; i <= SAMPLES; i++) {
       const alt = top - ((top - c.minHeight) * i) / SAMPLES
-      const s = (camAlt - alt) / camAlt // カメラ (0) から地面 (1) への進み具合
+    const s = (camAlt - alt) / camAlt // Progress from camera (0) to ground (1).
       const [lng, lat] = unproject(
         camera.x + (ground.x - camera.x) * s,
         camera.y + (ground.y - camera.y) * s,
       )
       if (pointInBuilding(lng, lat, c.geometry)) {
-        // カメラに近い (=高い) 当たりを優先
+      // Prefer the hit closest to the camera (the highest one).
         if (!best || alt > best.altitude) best = { lng, lat, altitude: alt }
         break
       }
@@ -120,7 +120,7 @@ export function pickBuildingPoint(
   return best
 }
 
-/** 指定の点を含む建物のうち最も高いものの高さ (m)。どの建物にも含まれなければ undefined */
+/** Height (m) of the tallest building containing the point, or undefined if there is none. */
 export function buildingHeightAt(lng: number, lat: number, candidates: BuildingCandidate[]): number | undefined {
   let best: number | undefined
   for (const c of candidates) {

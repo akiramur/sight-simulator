@@ -1,7 +1,7 @@
-// 事業化を見据えた Google 3D Tiles のコスト試算 (月間の閲覧回数 → 費用)。
-// 前提: 利用者が画面を開くたびに root リクエストが 1 回 (セッション最大3時間)。
-// 単価・無料枠は src/core/pricing.ts (出典: Google Maps Platform 料金ページ)。ion の費用は含まない。
-// 使い方: node scripts/cost-estimate.ts [為替 円/USD]
+// Estimate Google 3D Tiles costs for a potential production deployment (monthly views → cost).
+// Assumption: each page open makes one root request (maximum session duration: three hours).
+// Pricing and free tier are in src/core/pricing.ts (source: Google Maps Platform pricing page). Excludes ion costs.
+// Usage: node scripts/cost-estimate.ts [yen per USD]
 import { PRICING, unitUsd } from '../src/core/pricing.ts'
 
 const yen = Number(process.argv[2] ?? 150)

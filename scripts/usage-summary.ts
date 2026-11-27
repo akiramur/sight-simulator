@@ -1,5 +1,5 @@
-// logs/usage-log.jsonl を集計して表示する (画面の「積算」と同じロジック: src/core/pricing.ts)。
-// Node 24 は TypeScript を直接実行できる。
+// Aggregate and display logs/usage-log.jsonl using the same logic as the UI totals (src/core/pricing.ts).
+// Node 24 can run TypeScript directly.
 import { existsSync, readFileSync } from 'node:fs'
 import { PRICING, summarize, type LogRecord } from '../src/core/pricing.ts'
 

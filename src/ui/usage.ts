@@ -3,7 +3,7 @@ import { fetchSummary } from '../core/usage'
 
 const usd = (n: number) => `$${n.toFixed(n < 1 ? 3 : 2)}`
 
-/** API 利用量の積算表示 (セッションごとの内訳は画面に出さない。ログ/CLI には残る) */
+/** Cumulative API usage display (per-session details are kept in logs/CLI, not shown in the UI). */
 export function createUsageBox(root: HTMLElement): void {
   const box = document.createElement('div')
   box.className = 'border-t border-white/20 pt-2 text-xs'
@@ -19,7 +19,7 @@ export function createUsageBox(root: HTMLElement): void {
       all.textContent = '集計は dev サーバー実行中のみ表示されます'
       return
     }
-    const month = s.months[s.months.length - 1] // 最新月
+    const month = s.months[s.months.length - 1] // Most recent month.
     const free = PRICING.googleFreeRootPerMonth
     all.innerHTML = `
       <div>Google root: <b>${s.totals.googleRoot}</b> / 概算費用 <b>${usd(s.totals.usd)}</b></div>
@@ -34,5 +34,5 @@ export function createUsageBox(root: HTMLElement): void {
   }
   const refresh = () => void fetchSummary().then(render)
   refresh()
-  if (import.meta.env.DEV) setInterval(refresh, 15_000) // 本番は集計なし (fetchSummary が null)
+  if (import.meta.env.DEV) setInterval(refresh, 15_000) // No summary in production (fetchSummary returns null).
 }

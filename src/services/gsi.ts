@@ -1,6 +1,6 @@
 const GSI_DEM = 'https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php'
 
-/** 国土地理院 DEM の標高 (m)。データが無い場合は null */
+/** Elevation (m) from the Geospatial Information Authority of Japan DEM, or null if unavailable. */
 export async function fetchGsiElevation(
   lon: number,
   lat: number,

@@ -1,13 +1,13 @@
 import { env } from '../env'
 
-// Mapbox Search Box API (suggest → retrieve)。suggest 複数回 + retrieve 1 回が 1 セッション課金。
+// Mapbox Search Box API (suggest → retrieve). Multiple suggest calls plus one retrieve count as one billable session.
 const BASE = 'https://api.mapbox.com/search/searchbox/v1'
 const TYPES = 'poi,address,street,neighborhood,locality,place,district'
 
 export interface Suggestion {
   id: string
   name: string
-  /** 補足 (住所・市区町村など) */
+    /** Additional context (address, municipality, etc.). */
   detail: string
   kind: string
 }
@@ -35,7 +35,7 @@ export function createSearchSession() {
   const common = () => new URLSearchParams({ access_token: env.mapboxToken, session_token: token })
 
   return {
-    /** 入力に対する候補。新しい呼び出しで前のリクエストは中断する。中断時は null */
+    /** Suggestions for the input. A new call aborts the previous request; returns null when aborted. */
     async suggest(q: string, proximity?: { lng: number; lat: number }): Promise<Suggestion[] | null> {
       ctrl?.abort()
       ctrl = new AbortController()
@@ -61,7 +61,7 @@ export function createSearchSession() {
         throw e
       }
     },
-    /** 候補の確定。セッションを閉じ、次の検索用にトークンを更新する */
+    /** Resolve a suggestion, close the session, and refresh the token for the next search. */
     async retrieve(s: Suggestion): Promise<Place> {
       const res = await fetch(`${BASE}/retrieve/${encodeURIComponent(s.id)}?${common()}`)
       token = crypto.randomUUID()

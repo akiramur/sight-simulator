@@ -7,18 +7,18 @@ export interface PanelState {
   floor: number
   heading: number
   fov: number
-  autoClear: boolean // 建物内部なら外壁の外へ自動で押し出す
-  date: string // JST の日付 YYYY-MM-DD
-  minutes: number // JST の時刻 (0〜1439 分)
-  shadow: boolean // リアルタイムの影
-  tiles: 'google' | 'plateau' // 表示する 3D 都市データ
+  autoClear: boolean // Automatically move outside the exterior wall when inside a building.
+  date: string // Date in JST, YYYY-MM-DD.
+  minutes: number // Time in JST (0–1439 minutes).
+  shadow: boolean // Real-time shadows.
+  tiles: 'google' | 'plateau' // 3D city dataset to display.
 }
 
 export interface PanelHandle {
-  /** 外部で変えた値 (階数・方位など) をパネルの状態と表示に反映する */
+  /** Reflect values changed externally (floor, heading, etc.) in the panel state and display. */
   sync(next: Partial<PanelState>): void
   setOffset(meters: number | null, checking?: boolean): void
-  /** 位置・建物の判定結果などの一行メモ */
+  /** One-line note about the location, building detection, etc. */
   setNote(text: string): void
   setSun(azimuth: number, elevation: number): void
   setTilesMessage(msg: string): void
@@ -81,7 +81,7 @@ export function createPanel(
     $<HTMLInputElement>('heading').value = String(state.heading)
     $<HTMLInputElement>('fov').value = String(state.fov)
     $('floor-v').textContent = String(state.floor)
-    // 地面からの目線の高さ。計算は utils/elevation.ts に一本化 (地面を 0 とした値)
+    // Eye height above ground. Calculation is centralized in utils/elevation.ts (ground is 0).
     $('h-v').textContent = `地上 ${floorToEllipsoidHeight(state.floor, 0).toFixed(1)}m`
     $('heading-v').textContent = String(state.heading)
     $('fov-v').textContent = String(state.fov)

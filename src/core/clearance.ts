@@ -4,12 +4,12 @@ import { offsetLonLat } from '../utils/geo'
 export { offsetLonLat }
 
 /**
- * カメラが建物メッシュの内側 (真上に屋根・壁面がある) かを調べ、外に出るまでの前方オフセット(m)を返す。
- * - 既に外側なら 0
- * - maxMeters 以内に外へ出られなければ null (押し出し不能。手動調整が必要)
+ * Check whether the camera is inside a building mesh (roof or wall overhead) and return the forward offset (m) needed to exit.
+ * - Returns 0 if already outside.
+ * - Returns null if it cannot exit within maxMeters (manual adjustment is required).
  *
- * 3D Tiles は壁の中身を持たないため「カメラ位置の表面高さ > カメラ高さ」を内側と判定する。
- * 出た点から更に margin(m) 進めて壁面から離す。
+ * 3D Tiles have no wall interiors, so consider the camera inside when surface height at its position exceeds camera height.
+ * Move an additional margin (m) beyond the exit point to clear the wall.
  */
 export async function findClearOffset(
   viewer: Cesium.Viewer,

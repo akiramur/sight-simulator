@@ -1,10 +1,10 @@
 import type * as Cesium from 'cesium'
 
 /**
- * タイル読み込みの計測 (S6)。時刻は performance.now() = ナビゲーション開始からの経過ms。
- * - initialMs: 最初の視点に必要なタイルが揃った (initialTilesLoaded)
- * - allMs: 視界内の全タイルが揃った最初の時刻 (allTilesLoaded)
- * - events: allTilesLoaded が発火した全時刻 (視点変更後の再読み込み完了を含む)
+ * Tile loading measurements (S6). Times use performance.now(), milliseconds since navigation start.
+ * - initialMs: time when tiles for the initial viewpoint are ready (initialTilesLoaded)
+ * - allMs: first time all tiles in view are ready (allTilesLoaded)
+ * - events: every allTilesLoaded time, including reloads after viewpoint changes
  */
 export interface TilePerf {
   initialMs?: number
@@ -28,7 +28,7 @@ export function trackTileset(tileset: Cesium.Cesium3DTileset): void {
   if (import.meta.env.DEV) (window as unknown as { __perf: TilePerf }).__perf = tilePerf
 }
 
-/** rAF 間隔から fps 統計を取る。durationMs 間の平均 fps と下位5%フレームの fps を返す */
+/** Calculate FPS statistics from rAF intervals; return average FPS and the 5th-percentile frame rate over durationMs. */
 export function measureFps(durationMs: number, onFrame?: (t: number) => void) {
   return new Promise<{ avgFps: number; p5Fps: number; frames: number }>((resolve) => {
     const deltas: number[] = []

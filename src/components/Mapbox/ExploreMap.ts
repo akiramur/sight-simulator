@@ -5,24 +5,24 @@ import { buildingHeightAt, pickBuildingPoint, type BuildingCandidate } from '../
 
 export interface ExploreMapHandle {
   map: mapboxgl.Map
-  /** altitude: 建物の屋上・壁をタップしたときの、その点の高さ (m)。地面なら undefined */
+  /** altitude: Height (m) of the tapped point on a roof or wall; undefined for ground. */
   onClick(cb: (p: { lat: number; lng: number; altitude?: number }) => void): void
   destroy(): void
 }
 
-/** 建物判定専用の非表示ソース。Standard 内部の建物データは querySourceFeatures で読めないため別に持つ */
+/** Hidden source used only for building detection. Separate because Standard's internal building data is unavailable via querySourceFeatures. */
 const PICK_SOURCE = 'pick-buildings'
 
 /**
- * e.lngLat は視線と地面 (高さ 0) の交点なので、斜めから見て屋根をタップすると建物の奥の地面が返る。
- * タップ位置に 3D 建物があれば、視線が建物に当たる点 (屋根の上など) を返す。建物でなければ undefined。
+ * e.lngLat is where the line of sight intersects the ground (height 0), so tapping a roof at an angle returns ground behind the building.
+ * If a 3D building is at the tapped location, return where the line of sight hits it (such as the roof); otherwise return undefined.
  */
 function pickOnBuilding(
   map: mapboxgl.Map,
   e: mapboxgl.MapMouseEvent,
 ): { lat: number; lng: number; altitude?: number } | undefined {
-  // 店名・施設名のアイコンは建物の上に浮いて描かれるため、視線は建物を外れて奥の地面に抜ける。
-  // POI はそれ自体が座標を持つので、タップされていればその座標を使う
+  // Shop and facility icons float above buildings, so the ray misses the building and reaches the ground beyond it.
+  // A POI has its own coordinates; use them when one is tapped.
   const poi = map
     .queryRenderedFeatures(e.point, { target: { featuresetId: 'poi', importId: 'basemap' } })
     .find((f) => f.geometry.type === 'Point')
@@ -31,8 +31,8 @@ function pickOnBuilding(
     return { lng, lat }
   }
 
-  // 描画されている建物 (3D 建物) に加えて、元の建物データも候補にする。
-  // 東京の高層ビルなどは詳細 3D モデルで描かれ、点クエリでは何も返らないため
+  // Check the source building data as well as rendered 3D buildings.
+  // Detailed 3D models (such as Tokyo skyscrapers) may not be returned by point queries.
   const candidates = toCandidates([
     ...(map.queryRenderedFeatures(e.point, {
       target: { featuresetId: 'buildings', importId: 'basemap' },
@@ -53,10 +53,10 @@ function pickOnBuilding(
 
 type Feat = { geometry: { type: string }; properties?: Record<string, unknown> | null }
 
-/** 元の建物データ (地下を除く)。extrude は見ない: 詳細 3D モデルで描かれる建物は extrude=false だが、高さとフットプリントは持っている */
+/** Source building data (excluding underground). Ignore extrude: detailed 3D buildings may have extrude=false but still have height and footprint. */
 function sourceBuildings(map: mapboxgl.Map): Feat[] {
   if (!map.getSource(PICK_SOURCE)) return []
-  // GeoJSONFeature の型定義は geometry を持たないが、実体は GeoJSON Feature
+  // GeoJSONFeature's type omits geometry, but the runtime object is a GeoJSON Feature.
   return map.querySourceFeatures(PICK_SOURCE, {
     sourceLayer: 'building',
     filter: ['==', ['get', 'underground'], 'false'],
@@ -79,7 +79,7 @@ function toCandidates(features: Feat[]): BuildingCandidate[] {
   return candidates
 }
 
-/** その地点にある建物の屋上の高さ (m)。建物がない・データ未読み込みなら undefined (マーカーを屋上に出すのに使う) */
+/** Roof height (m) of a building at the point, or undefined if none or data has not loaded (used to place markers on roofs). */
 export function buildingTopAt(map: mapboxgl.Map, lng: number, lat: number): number | undefined {
   return buildingHeightAt(lng, lat, toCandidates(sourceBuildings(map)))
 }
@@ -89,7 +89,7 @@ export function createExploreMap(container: HTMLElement): ExploreMapHandle {
   const start = SITES[0]
   const map = new mapboxgl.Map({
     container,
-    // Standard は 3D 建物と主要ランドマーク (東京タワー・スカイツリー等) の 3D モデルを内蔵する
+    // Standard includes 3D models for buildings and major landmarks such as Tokyo Tower and Tokyo Skytree.
     style: 'mapbox://styles/mapbox/standard',
     center: [start.lon, start.lat],
     zoom: 15.5,
@@ -101,7 +101,7 @@ export function createExploreMap(container: HTMLElement): ExploreMapHandle {
 
   map.on('load', () => {
     map.addSource(PICK_SOURCE, { type: 'vector', url: 'mapbox://mapbox.mapbox-streets-v8' })
-    // タイルを読み込ませるためのレイヤー (何も描かない)
+    // Layer used to load tiles; renders nothing.
     map.addLayer({
       id: PICK_SOURCE,
       type: 'fill',

@@ -54,7 +54,7 @@ export function createSearchBox(container: HTMLElement, opts: SearchBoxOptions) 
         detail.className = 'truncate text-xs text-gray-500'
         detail.textContent = s.detail
         li.append(name, detail)
-        // mousedown で確定 (click だと input の blur が先に走って候補が消える)
+        // Select on mousedown; with click, the input blurs first and removes the suggestion.
         li.addEventListener('mousedown', (e) => {
           e.preventDefault()
           void choose(i)
@@ -87,7 +87,7 @@ export function createSearchBox(container: HTMLElement, opts: SearchBoxOptions) 
     }
     try {
       const r = await session.suggest(q, opts.proximity())
-      if (r === null) return // 新しい入力で中断された
+      if (r === null) return // Aborted by newer input.
       items = r
       showMsg(r.length === 0 ? '該当する場所がありません' : '')
       render()
@@ -105,12 +105,12 @@ export function createSearchBox(container: HTMLElement, opts: SearchBoxOptions) 
     timer = setTimeout(search, DEBOUNCE_MS)
   })
   input.addEventListener('input', () => {
-    if (composing) return // IME 変換中は検索しない
+    if (composing) return // Do not search while IME composition is active.
     clearTimeout(timer)
     timer = setTimeout(search, DEBOUNCE_MS)
   })
   input.addEventListener('keydown', (e) => {
-    if (e.isComposing) return // 変換確定の Enter を検索確定と取り違えない
+    if (e.isComposing) return // Do not mistake Enter used to confirm composition for search selection.
     if (e.key === 'ArrowDown' && items.length) {
       e.preventDefault()
       highlight((active + 1) % items.length)

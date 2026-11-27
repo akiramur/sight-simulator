@@ -5,7 +5,7 @@ import { floorToEllipsoidHeight } from './utils/elevation'
 describe('展望台プリセット', () => {
   it('deckFloor: 展望台の高さ + 目線 1.5m に最も近い階 (誤差 1.5m 以内)', () => {
     for (const m of [150, 250, 350, 445]) {
-      const above = floorToEllipsoidHeight(deckFloor(m), 0) // 地面 0 の高さ = 地上高
+      const above = floorToEllipsoidHeight(deckFloor(m), 0) // With ground at 0, this is height above ground.
       expect(Math.abs(above - (m + 1.5))).toBeLessThanOrEqual(1.5)
     }
   })
@@ -26,7 +26,7 @@ describe('展望台プリセット', () => {
     const gal = SITES.find((s) => s.id === 'skytree-galleria')!
     expect(findPreset(main.lon, main.lat, main.floor)?.id).toBe('skytree-deck')
     expect(findPreset(gal.lon, gal.lat, gal.floor)?.id).toBe('skytree-galleria')
-    // 階数が違う (スライダーで動かした) 場合は、座標が一致する最初のプリセット
+    // If the floor differs (changed with the slider), use the first preset with matching coordinates.
     expect(findPreset(main.lon, main.lat, 3)?.id).toBe('skytree-deck')
     expect(findPreset(0, 0)).toBeUndefined()
   })

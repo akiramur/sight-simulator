@@ -1,10 +1,10 @@
 @import "tailwindcss";
-/* mapbox-gl.css は @layer 外だと .mapboxgl-map{position:relative} が Tailwind の .absolute に勝つため、components レイヤーに入れる */
+/* Put mapbox-gl.css in the components layer; outside @layer, .mapboxgl-map{position:relative} overrides Tailwind's .absolute. */
 @import "mapbox-gl/dist/mapbox-gl.css" layer(components);
 
 html, body, #app { height: 100%; margin: 0; }
 
-/* ミニマップ表示 (Sight Mode 中) では探索用の UI を隠す */
+/* Hide Explore UI while the minimap is shown in Sight Mode. */
 [data-mini] .search-root,
 [data-mini] .explore-pin,
 [data-mini] .mapboxgl-popup,

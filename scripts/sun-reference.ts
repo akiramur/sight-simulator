@@ -1,6 +1,6 @@
-// S4 検証用: NOAA の太陽位置アルゴリズム (Meeus ベース) による独立した参照実装。
-// Cesium の Simon1994 計算 (src/core/sun.ts) との突き合わせに使う。大気差は含めない。
-// 使い方: node scripts/sun-reference.ts  → 検証ケースの期待値を JSON で出力
+// S4 validation: independent reference implementation of NOAA's Meeus-based solar position algorithm.
+// Used to compare with Cesium's Simon1994 calculation (src/core/sun.ts). Does not include atmospheric refraction.
+// Usage: node scripts/sun-reference.ts → print expected validation values as JSON.
 const rad = (d: number) => (d * Math.PI) / 180
 const deg = (r: number) => (r * 180) / Math.PI
 
@@ -58,7 +58,7 @@ const CASES: { site: keyof typeof SITES; date: string; hhmm: string }[] = [
   { site: 'tokyo', date: '2026-09-23', hhmm: '15:00' },
 ]
 
-// 直接実行したときだけ出力する
+// Print output only when run directly.
 if (process.argv[1]?.endsWith('sun-reference.ts')) {
   const out = CASES.map((c) => {
     const [h, m] = c.hhmm.split(':').map(Number)

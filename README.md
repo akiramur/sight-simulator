@@ -1,95 +1,96 @@
 # sight-simulator
 
-住所・地点から「その階の窓からの眺望」をブラウザ上で再現するシミュレーター。
-Mapbox の地図で場所を選び、CesiumJS の 3D 都市データ上の水平目線視点(Sight Mode)へシームレスに切り替える。
+[日本語版 README](README-ja.md)
 
-## セットアップ
+A browser-based simulator that recreates the view from a window on a selected floor at an address or point on the map. Choose a location on a Mapbox map, then seamlessly switch to a horizontal eye-level view in CesiumJS 3D city data (Sight Mode).
+
+## Setup
 
 ```bash
 npm install
-cp .env.example .env.local   # 初回のみ。値を入力する
+cp .env.example .env.local   # first time only; fill in the values
 npm run dev
 ```
 
-表示された URL(通常 http://localhost:5173)をブラウザで開く。
+Open the URL shown in the terminal (usually http://localhost:5173) in your browser.
 
-### 環境変数(`.env.local`)
+### Environment variables (`.env.local`)
 
-| 変数 | 用途 |
+| Variable | Purpose |
 |---|---|
-| `VITE_MAPBOX_ACCESS_TOKEN` | 地図・検索・ミニマップ |
-| `VITE_GOOGLE_MAPS_API_KEY` | Google 3D Tiles(写真ベースの 3D) |
-| `VITE_CESIUM_ION_TOKEN` | Cesium ion(PLATEAU・地形) |
-| `VITE_SIGHT_DEFAULT_TILES` | Sight Mode の既定データ(`google` または `plateau`) |
-| `VITE_ENABLE_MINIMAP` | Sight Mode 内のミニマップ表示(`true` / `false`) |
+| `VITE_MAPBOX_ACCESS_TOKEN` | Map, search, and minimap |
+| `VITE_GOOGLE_MAPS_API_KEY` | Google Photorealistic 3D Tiles |
+| `VITE_CESIUM_ION_TOKEN` | Cesium ion (PLATEAU and terrain) |
+| `VITE_SIGHT_DEFAULT_TILES` | Default Sight Mode data (`google` or `plateau`) |
+| `VITE_ENABLE_MINIMAP` | Show the minimap in Sight Mode (`true` or `false`) |
 
-各 API キー・トークンは自分で取得したものを使う。`.env.local` はコミットしないこと。
+Use API keys and tokens that you obtained yourself. Do not commit `.env.local`.
 
-## 使い方
+## Usage
 
-1. **場所を探す(Explore)**
-   - 検索ボックスに住所・駅名・施設名を日本語で入力し、候補を選ぶ。地図が移動してピンが立つ。
-   - 地図上の任意の地点をクリックしても選べる。クリック位置の建物を判定し、ピンは屋上の高さに立つ。
-2. **眺望を見る(Sight Mode)**
-   - ポップアップの「この地点の眺望を見る(Sight Mode)」を押す。
-   - 初回のみ Cesium を読み込むため、ロード中は進捗が表示される。
-3. **視点を調整する**(左上のパネル)
-   - 地点: プリセットまたは「地図で指定した地点」
-   - データ: Google 3D Tiles(写真)/ PLATEAU(白モデル+地形)
-   - 階数: 1〜40F(目線の高さは地上から `(階数 - 1) × 3m + 1.5m`)
-   - 方位: 0〜360°
-   - FOV: 視野角
-   - 壁の外へ自動で出す: 視点が建物内部に入ったとき、外壁の外へ押し出す
-   - リアルタイムの影、日時(JST)、季節プリセット、時刻スライダー: 日照・影の確認用
-4. **ミニマップ**
-   - 視点マーカーが方位に追従する。クリック・ドラッグで視点位置を移動できる。
-5. **Explore に戻る**
-   - 最後の視点位置と方位が地図に反映される。
+1. **Find a location (Explore)**
+   - Enter an address, station, or facility in Japanese in the search box, then choose a result. The map moves to it and places a pin.
+   - You can also click anywhere on the map. The app identifies the building at that point and places the pin at roof height.
+2. **View the sightline (Sight Mode)**
+   - Click **View this location in Sight Mode** in the popup.
+   - Cesium is loaded the first time you enter Sight Mode, and loading progress is shown.
+3. **Adjust the view** in the panel at the upper left
+   - **Location:** a preset or the location selected on the map
+   - **Data:** Google 3D Tiles (photorealistic) or PLATEAU (white models and terrain)
+   - **Floor:** 1–40F. Eye height is `(floor - 1) × 3m + 1.5m` above ground.
+   - **Heading:** 0–360°
+   - **FOV:** field of view
+   - **Push camera outside building:** moves the camera beyond the exterior wall if it is inside a building
+   - **Real-time shadows, date and time (JST), season presets, and time slider:** for checking sunlight and shadows
+4. **Minimap**
+   - The view marker follows the heading. Click or drag to move the viewpoint.
+5. **Return to Explore**
+   - The last viewpoint location and heading are reflected on the map.
 
-### 共有リンク
+### Shareable links
 
-Sight Mode 中の URL は `#sight=<緯度>,<経度>,<階数>,<方位>` に自動で更新される。この URL を開くと同じ視点が復元される。
+While in Sight Mode, the URL updates automatically to `#sight=<latitude>,<longitude>,<floor>,<heading>`. Opening that URL restores the same view.
 
-### 単体版
+### Standalone mode
 
-`/sight.html` を開くと、地図なしで Sight Mode だけを使える。
+Open `/sight.html` to use Sight Mode without the map.
 
-## コマンド
+## Commands
 
-| コマンド | 内容 |
+| Command | Description |
 |---|---|
-| `npm run dev` | 開発サーバー起動 |
-| `npm run build` | Cesium 境界チェック + 型チェック + 本番ビルド |
-| `npm run preview` | 本番ビルドのプレビュー |
-| `npm test` | テスト(vitest) |
-| `npm run check:boundary` | 初期チャンクに Cesium が混入していないかの検査 |
-| `npm run usage` | API 利用量の集計(本番ビルドでは利用量の記録は無効) |
+| `npm run dev` | Start the development server |
+| `npm run build` | Check the Cesium boundary, type-check, and create a production build |
+| `npm run preview` | Preview the production build |
+| `npm test` | Run tests (Vitest) |
+| `npm run check:boundary` | Check that Cesium is excluded from the initial chunk |
+| `npm run usage` | Summarize API usage (usage recording is disabled in production builds) |
 
-## 構成
+## Project structure
 
 ```
 src/
-  main.ts                 エントリ(Mapbox の Explore を起動)
-  sight-entry.ts          単体版(sight.html)のエントリ
+  main.ts                 Entry point; starts Mapbox Explore
+  sight-entry.ts          Standalone entry point (sight.html)
   components/
-    AppShell.ts           全体のシェル・モード遷移
-    Mapbox/               Explore 地図、検索、ピン、ポップアップ、ミニマップ
-    Cesium/SightView.ts   Sight Mode(Cesium は遅延ロード)
-  core/                   視点・日照・影・建物内部回避・地面高などのロジック
-  services/               Cesium ローダー、国土地理院 DEM、Mapbox 検索
-  state/                  Zustand(vanilla)のストアと URL 同期
-  ui/                     設定パネル、利用量表示
-  utils/                  標高計算、ジオイド、建物判定などの純粋関数
+    AppShell.ts           App shell and mode transitions
+    Mapbox/               Explore map, search, pins, popups, and minimap
+    Cesium/SightView.ts   Sight Mode (Cesium is loaded on demand)
+  core/                   Viewpoint, sunlight, shadows, building avoidance, and ground height logic
+  services/               Cesium loader, Geospatial Information Authority of Japan DEM, and Mapbox search
+  state/                  Zustand (vanilla) store and URL synchronization
+  ui/                     Settings panel and usage display
+  utils/                  Elevation, geoid, building detection, and other pure functions
 ```
 
-設計上の要点:
+Design notes:
 
-- 初期表示では Cesium を読み込まない。Sight Mode に入るときに初めてロードする。
-- Mapbox と Cesium の共有状態は `src/state/store.ts` の単一ストアに集約する。
-- 地面高は国土地理院 DEM の標高にジオイド高を加えた楕円体高で扱う。
+- Cesium is not loaded on the initial page. It is loaded when entering Sight Mode.
+- Shared Mapbox and Cesium state is kept in a single store at `src/state/store.ts`.
+- Ground height is treated as ellipsoidal height, calculated by adding geoid height to the Geospatial Information Authority of Japan DEM elevation.
 
-## ライセンス
+## License
 
 [MIT License](LICENSE)
 
-Google 3D Tiles、Cesium ion、Mapbox、PLATEAU、国土地理院データを利用する場合は、それぞれの利用規約・帰属表示に従うこと。
+When using Google 3D Tiles, Cesium ion, Mapbox, PLATEAU, or Geospatial Information Authority of Japan data, follow the applicable terms of use and attribution requirements.

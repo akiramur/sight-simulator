@@ -10,7 +10,7 @@ export const env = {
   enableMinimap: str(import.meta.env.VITE_ENABLE_MINIMAP) !== 'false',
 }
 
-/** 探索機能に必須の設定が欠けていればメッセージを返す */
+/** Return a message if a required setting for Explore is missing. */
 export function missingRequired(): string | null {
   if (!env.mapboxToken) return 'VITE_MAPBOX_ACCESS_TOKEN が未設定です。.env.local に Mapbox の public トークン (pk.…) を設定してください。'
   return null

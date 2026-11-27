@@ -1,9 +1,9 @@
-// 階数 → 楕円体高 (Cesium の絶対 Z)。Cesium 非依存の純関数 + 地面高の解決。
+// Convert floors to ellipsoid height (Cesium absolute Z). Pure Cesium-independent functions plus ground-height resolution.
 import { EYE_OFFSET, FLOOR_HEIGHT, FLOOR_RANGE } from '../config'
 
 export interface FloorOptions {
-  floorHeight?: number // 階高 (m)
-  eyeOffset?: number // 床からの目線高 (m)
+  floorHeight?: number // Floor-to-floor height (m).
+  eyeOffset?: number // Eye height above the floor (m).
 }
 
 export function clampFloor(floor: number): number {
@@ -11,32 +11,32 @@ export function clampFloor(floor: number): number {
 }
 
 /**
- * 楕円体高 (m) = 地面の楕円体高 + (階 - 1) × 階高 + 目線。
- * N 階の床は地面から (N-1) 階分上 (1F の目線 = 地面 + 目線高)。
+ * Ellipsoid height (m) = ground ellipsoid height + (floor - 1) × floor height + eye offset.
+ * The Nth-floor level is N-1 floor heights above ground; first-floor eye level is ground plus eye offset.
  */
 export function floorToEllipsoidHeight(floor: number, groundEllipsoidHeight: number, opts: FloorOptions = {}): number {
   const { floorHeight = FLOOR_HEIGHT, eyeOffset = EYE_OFFSET } = opts
   return groundEllipsoidHeight + (clampFloor(floor) - 1) * floorHeight + eyeOffset
 }
 
-/** 逆変換: 現在の高さが何階相当か (範囲内に丸める) */
+/** Inverse conversion: find the equivalent floor for a height and clamp it to the allowed range. */
 export function heightToFloor(height: number, groundEllipsoidHeight: number, opts: FloorOptions = {}): number {
   const { floorHeight = FLOOR_HEIGHT, eyeOffset = EYE_OFFSET } = opts
   return clampFloor((height - groundEllipsoidHeight - eyeOffset) / floorHeight + 1)
 }
 
 /**
- * カメラの楕円体高を、描画している地形 (surface) の上に収める。
- * 描画地形 (World Terrain) は国土地理院 DEM と数 m〜10m 超ずれることがあり、低い階だと地形の下に潜って
- * 地面の裏側が見えるため、地形 + 目線高 を下限にする。階数が高く地形より上にあるときは変えない。
- * surface が不明 (地形なし・未取得) ならそのまま返す。
+ * Keep the camera's ellipsoid height above the rendered terrain surface.
+ * World Terrain can differ from the GSI DEM by several meters or more than 10m. At low floors, the camera may end up below the terrain
+ * and show its underside, so use terrain height plus eye offset as a lower bound. Leave higher floors unchanged.
+ * Return the input unchanged if the surface is unknown (no terrain or not sampled).
  */
 export function liftAboveSurface(height: number, surface: number | undefined, eyeOffset = EYE_OFFSET): number {
   return surface === undefined ? height : Math.max(height, surface + eyeOffset)
 }
 
 export interface GroundResolution {
-  /** 楕円体高 (m) */
+  /** Ellipsoid height (m). */
   height: number
   source: 'gsi+geoid' | 'terrain'
   note: string
@@ -44,15 +44,15 @@ export interface GroundResolution {
 
 export interface GroundDeps {
   fetchGsi: (lon: number, lat: number) => Promise<{ elevation: number; hsrc: string } | null>
-  /** ジオイド高 (m)。対象範囲外は null */
+  /** Geoid height (m), or null outside the covered area. */
   geoidAt: (lon: number, lat: number) => number | null
-  /** World Terrain の楕円体高。無ければ 0 扱い */
+  /** World Terrain ellipsoid height, treated as 0 if unavailable. */
   terrainHeight?: (lon: number, lat: number) => Promise<number>
 }
 
 /**
- * 地面の楕円体高 = 国土地理院 DEM 標高 + ジオイド高。
- * DEM が取れない/ジオイド対象範囲外のときは World Terrain にフォールバックする (市街地で最大約 6.5m ずれる)。
+ * Ground ellipsoid height = GSI DEM elevation + geoid height.
+ * Fall back to World Terrain if the DEM is unavailable or the location is outside geoid coverage (up to about 6.5m difference in urban areas).
  */
 export async function resolveGround(lon: number, lat: number, deps: GroundDeps): Promise<GroundResolution> {
   const geoid = deps.geoidAt(lon, lat)

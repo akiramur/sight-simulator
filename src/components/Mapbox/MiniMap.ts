@@ -1,5 +1,5 @@
-// Sight Mode 中のミニマップ連動。ExploreMap と同じ mapboxgl.Map インスタンスを使う
-// (レイアウトの縮小は AppShell。ここは視点マーカーと store の同期、クリック/ドラッグでの視点移動)。
+// Connect the minimap in Sight Mode using the same mapboxgl.Map instance as ExploreMap.
+// AppShell handles layout resizing; this module syncs the viewpoint marker with the store and supports click/drag movement.
 import type { SightStore } from '../../state/store'
 import type { ExploreMapHandle } from './ExploreMap'
 import { createViewMarker } from './ViewMarker'
@@ -18,18 +18,18 @@ export function createMiniMap(explore: ExploreMapHandle, { store, actions }: Sig
     if (!sight) return
     view.set(s.lat, s.lng, s.heading)
     view.setFov(s.fov)
-    // 視点が地図の外へ出た (パネルのプリセット切替など) ときは追従する
+    // Follow the viewpoint if it moves outside the map (for example, after switching a panel preset).
     if (!map.getBounds()?.contains([s.lng, s.lat])) map.easeTo({ center: [s.lng, s.lat], duration: 500 })
   }
   store.subscribe(sync)
 
-  // ミニマップ上のクリックで視点位置を移動 (Sight 中のみ。探索中のクリックは PinLayer が扱う)
+  // Click the minimap to move the viewpoint in Sight Mode only; PinLayer handles clicks during Explore.
   map.on('click', (e) => {
     if (store.getState().mode === 'sight') move({ lat: e.lngLat.lat, lng: e.lngLat.lng })
   })
 
   return {
-    /** ミニマップ表示へ切り替えた直後に呼ぶ: 視点を中心に、真上から見た見やすい縮尺へ */
+    /** Call immediately after switching to the minimap to center the viewpoint at a readable top-down zoom. */
     focusView() {
       const s = store.getState()
       map.jumpTo({ center: [s.lng, s.lat], zoom: 16.5, pitch: 0, bearing: 0 })

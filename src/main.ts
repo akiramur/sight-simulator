@@ -1,4 +1,4 @@
-// 起動時は Mapbox のみ。cesium はここ(およびこのファイルが import するもの)から参照しない。
+// Only Mapbox is loaded at startup. Do not reference Cesium here or from modules imported by this file.
 import './styles/main.css'
 import { missingRequired } from './env'
 import { createSightStore } from './state/store'
@@ -30,11 +30,11 @@ if (missing) {
     },
   })
   explore.onClick((p) => {
-    if (sight.store.getState().mode === 'sight') return // 眺望中のクリックは MiniMap が視点移動として扱う
+    if (sight.store.getState().mode === 'sight') return // MiniMap handles clicks as viewpoint movement in Sight Mode.
     pins.select({ ...p, source: 'click' })
   })
   createUrlSync(sight)
-  // 共有リンク (#sight=lat,lng,floor,heading) で開いたら、そのまま Sight Mode へ入る
+  // Open directly in Sight Mode when loaded from a share link (#sight=lat,lng,floor,heading).
   const link = parseSightHash(location.hash)
   if (link) {
     explore.map.jumpTo({ center: [link.lng, link.lat], zoom: 17 })

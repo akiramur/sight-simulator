@@ -14,7 +14,7 @@ function readLog(): LogRecord[] {
     .map((l) => JSON.parse(l) as LogRecord)
 }
 
-// 利用量ログ (logs/usage-log.jsonl) の追記・集計エンドポイント。dev 専用。
+// Dev-only endpoints for appending to and summarizing the usage log (logs/usage-log.jsonl).
 function usageLog(): Plugin {
   return {
     name: 'usage-log',
@@ -43,9 +43,9 @@ function usageLog(): Plugin {
   }
 }
 
-// vite-plugin-cesium が index.html に入れる widgets.css の <link> を除く。
-// 同じ CSS は core/viewer.ts が import しており、遅延ロードされる SightView チャンクに含まれる。
-// 残すと探索画面 (Mapbox のみ) の起動時にも Cesium の CSS を読んでしまう。
+// Remove the widgets.css <link> that vite-plugin-cesium adds to index.html.
+// core/viewer.ts imports the same CSS into the lazily loaded SightView chunk.
+// Leaving the link would also load Cesium CSS on startup of the Mapbox-only Explore screen.
 function stripCesiumHtml(): Plugin {
   return {
     name: 'strip-cesium-html',
@@ -58,20 +58,20 @@ function stripCesiumHtml(): Plugin {
 
 export default defineConfig({
   plugins: [
-    // rebuildCesium: false だと build 時に index.html へ <script src="cesium/Cesium.js"> が入り、起動時に全読み込みされる。
-    // true にして Cesium を通常バンドル化し、動的 import でチャンク分離する
+// With rebuildCesium: false, the build adds <script src="cesium/Cesium.js"> to index.html and loads everything at startup.
+// Set true to bundle Cesium normally and split it into a separate chunk via dynamic import.
     cesium({ rebuildCesium: true }),
     stripCesiumHtml(),
     tailwindcss(),
     usageLog(),
   ],
-  // ion トークンの Allowed URLs (http://localhost:5173) と一致させるためポート固定。
-  // 使用中なら別ポートに逃げず、エラーで止まる。
+// Pin the port to match the ion token's Allowed URLs (http://localhost:5173).
+// If it is occupied, stop with an error instead of switching ports.
   server: {
     port: 5173,
     strictPort: true,
-    // 利用量ログへの追記を検知してページが自動リロードされると、
-    // リロード→ログ追記→リロードの無限ループになり Google の root リクエストが課金対象で増え続ける。
+// If appending to the usage log triggers a page reload, it creates an infinite reload → log append → reload loop,
+// continuously increasing billable Google root requests.
     watch: { ignored: ['**/logs/usage-log.jsonl'] },
   },
 })

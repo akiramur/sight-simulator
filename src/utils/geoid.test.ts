@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { interpolateGeoid, type GeoidGrid } from './geoid'
 
-// 2x2 格子 (lat 35→35.1, lon 139→139.1)
+// 2x2 grid (lat 35→35.1, lon 139→139.1).
 const g: GeoidGrid = { lat0: 35, lon0: 139, step: 0.1, nLat: 2, nLon: 2, values: [10, 20, 30, 40] }
 
 describe('interpolateGeoid', () => {

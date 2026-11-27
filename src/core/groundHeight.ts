@@ -3,7 +3,7 @@ import { fetchGsiElevation } from '../services/gsi'
 import { resolveGround } from '../utils/elevation'
 import { geoidAt, loadGeoidGrid } from '../utils/geoid'
 
-/** World Terrain (ion) による地面の高さ (楕円体高, m)。地形が使えない場合は 0。市街地で国土地理院と最大約6.5mずれる */
+/** Ground ellipsoid height (m) from World Terrain (ion), or 0 if unavailable. It can differ from GSI by up to about 6.5m in urban areas. */
 export async function getTerrainHeight(
   terrain: Cesium.TerrainProvider | undefined,
   lon: number,
@@ -17,18 +17,18 @@ export async function getTerrainHeight(
 }
 
 export interface GroundHeight {
-  /** 楕円体高 (m) */
+  /** Ellipsoid height (m). */
   height: number
   source: 'gsi' | 'terrain'
-  /** 表示用の説明 */
+  /** Human-readable description. */
   detail: string
 }
 
 const cache = new Map<string, GroundHeight>()
 
 /**
- * 地面の高さ (楕円体高)。国土地理院 DEM の標高 + ジオイド高 (同梱の格子を補間)。
- * 取得できない (海上・国外・格子範囲外・通信失敗) 場合は World Terrain にフォールバックする。
+ * Ground ellipsoid height: GSI DEM elevation plus geoid height (interpolated from the bundled grid).
+ * Falls back to World Terrain when unavailable (ocean, outside Japan/grid coverage, or network failure).
  */
 export async function resolveGroundHeight(
   terrain: Cesium.TerrainProvider | undefined,
@@ -50,6 +50,6 @@ export async function resolveGroundHeight(
     source: r.source === 'gsi+geoid' ? 'gsi' : 'terrain',
     detail: r.note,
   }
-  if (result.source === 'gsi') cache.set(key, result) // 成功した値だけキャッシュ (失敗は次回再試行)
+  if (result.source === 'gsi') cache.set(key, result) // Cache successful values only; retry failures next time.
   return result
 }

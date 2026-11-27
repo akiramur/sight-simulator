@@ -1,4 +1,4 @@
-// Mapbox ↔ Cesium 共有状態。Cesium 非依存 (初期バンドルに入る)。
+// Shared state for Mapbox and Cesium. This module does not depend on Cesium and is included in the initial bundle.
 import { createStore } from 'zustand/vanilla'
 import { FLOOR_RANGE, FOV_RANGE } from '../config'
 import { env } from '../env'
@@ -6,34 +6,34 @@ import { clampFloor, floorToEllipsoidHeight } from '../utils/elevation'
 import { normalizeHeading } from '../utils/geo'
 
 export type ViewMode = 'explore' | 'transitioning' | 'sight'
-/** 書き込み元。購読側は自分が origin のときは書き戻さない (更新ループ防止) */
+/** Update origin. Subscribers do not write back their own updates, preventing loops. */
 export type Origin = 'mapbox' | 'cesium' | 'ui'
 
 export interface SightState {
-  // 共有 (単一の真実)
+  // Shared state (single source of truth).
   lat: number
   lng: number
   floor: number
   heading: number
-  pitch: number // 現状は 0 固定
+  pitch: number // Currently fixed at 0.
   fov: number
-  // モード・ロード
+  // Mode and loading state.
   mode: ViewMode
   cesiumStatus: 'idle' | 'loading' | 'ready' | 'error'
   cesiumError?: string
-  // 導出 (resolveGround の結果から更新)
+  // Derived values (updated by resolveGround).
   groundHeight: number | null
   groundNote: string
   eyeHeight: number | null
-  // Sight 内設定 (単体版から引き継ぎ)
+  // Sight Mode settings (also used by the standalone entry).
   tiles: 'google' | 'plateau'
   autoClear: boolean
   date: string
   minutes: number
   shadow: boolean
-  // 探索側
+  // Explore state.
   selected?: { lat: number; lng: number; label?: string; source: 'search' | 'click' | 'preset' }
-  /** 直近の更新元 */
+  /** Most recent update origin. */
   origin: Origin
 }
 
@@ -65,14 +65,14 @@ export function createSightStore(overrides: Partial<SightState> = {}) {
   const store = createStore<SightState>(() => ({ ...initial, ...overrides }))
   const set = store.setState
 
-  /** 階数または地面高が変わったら eyeHeight を再計算 */
+    /** Recalculate eyeHeight when the floor or ground height changes. */
   const withEye = (s: SightState, patch: Partial<SightState>): Partial<SightState> => {
     const n = { ...s, ...patch }
     return { ...patch, eyeHeight: n.groundHeight === null ? null : floorToEllipsoidHeight(n.floor, n.groundHeight) }
   }
 
   const actions = {
-    /** 視点位置の変更。地面高は未解決に戻す (呼び出し側が resolveGround → setGround) */
+    /** Change the viewpoint and clear the resolved ground height; the caller must run resolveGround → setGround. */
     setPosition(lat: number, lng: number, origin: Origin) {
       set((s) => ({ ...withEye(s, { lat, lng, groundHeight: null }), origin }))
     },
@@ -91,7 +91,7 @@ export function createSightStore(overrides: Partial<SightState> = {}) {
     select(selected: NonNullable<SightState['selected']>) {
       set({ selected, origin: 'mapbox' })
     },
-    /** 探索 → 眺望。実際のロード/遷移は AppShell が mode を見て進める */
+    /** Switch from Explore to Sight. AppShell performs the actual loading and transition based on mode. */
     enterSight(t: { lat: number; lng: number; heading: number; floor?: number }) {
       set((s) => ({
         ...withEye(s, { lat: t.lat, lng: t.lng, heading: normalizeHeading(t.heading), groundHeight: null }),

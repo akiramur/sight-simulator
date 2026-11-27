@@ -1,15 +1,15 @@
 import * as Cesium from 'cesium'
 import { configureShadowMap } from './shadows'
 
-/** 日本標準時 (UTC+9) の日付 'YYYY-MM-DD' と 0〜1439 分 → JulianDate */
+/** Convert a JST (UTC+9) date ('YYYY-MM-DD') and minute of day (0–1439) to JulianDate. */
 export function jstToJulian(date: string, minutes: number): Cesium.JulianDate {
   const [y, m, d] = date.split('-').map(Number)
   const utcMs = Date.UTC(y, m - 1, d, 0, minutes - 9 * 60)
   return Cesium.JulianDate.fromDate(new Date(utcMs))
 }
 
-/** Cesium の天体計算 (Simon1994) による太陽の方位角(北=0・時計回り, 度)と高度(度)。
- *  描画に使われる太陽方向と同じ計算を使う。 */
+/** Sun azimuth (north=0, clockwise; degrees) and elevation (degrees) from Cesium's Simon1994 celestial calculations.
+ * Uses the same sun direction as the renderer. */
 export function sunAzEl(
   lon: number,
   lat: number,
@@ -31,8 +31,8 @@ export function sunAzEl(
   return { azimuth, elevation }
 }
 
-/** 地球固定座標系 (ECEF/WC) で、観測点から太陽へ向かう単位ベクトル。
- *  太陽は十分遠いので地球中心からの方向で近似する (誤差 約 0.002°)。 */
+/** Unit vector from the observation point toward the sun in Earth-fixed (ECEF/WC) coordinates.
+ * The sun is distant enough to approximate this with the direction from Earth's center (about 0.002° error). */
 export function sunDirectionFixed(time: Cesium.JulianDate): Cesium.Cartesian3 {
   const inertial = Cesium.Simon1994PlanetaryPositions.computeSunPositionInEarthInertialFrame(time)
   const rot = Cesium.Transforms.computeTemeToPseudoFixedMatrix(time)
@@ -40,23 +40,23 @@ export function sunDirectionFixed(time: Cesium.JulianDate): Cesium.Cartesian3 {
   return Cesium.Cartesian3.normalize(fixed, fixed)
 }
 
-/** viewer の時刻・太陽光を日時指定に合わせる */
+/** Set the viewer time and sunlight to the requested date and time. */
 export function applySun(viewer: Cesium.Viewer, date: string, minutes: number): Cesium.JulianDate {
   const time = jstToJulian(date, minutes)
   viewer.clock.shouldAnimate = false
   viewer.clock.currentTime = time
-  // SunLight は影の向き (シャドウマップ) が時刻変更に追従しなかったため、
-  // 計算した太陽方向を DirectionalLight で明示する (direction は光が進む向き = 太陽方向の逆)
+  // SunLight did not update shadow-map direction when time changed, so set the calculated sun direction with DirectionalLight.
+  // direction is the direction light travels, opposite to the direction toward the sun.
   viewer.scene.light = new Cesium.DirectionalLight({
     direction: Cesium.Cartesian3.negate(sunDirectionFixed(time), new Cesium.Cartesian3()),
   })
-  // 既定 (OFF) だと空の昼夜が太陽位置に連動しない。太陽方向に合わせて大気の明暗を変える
+  // By default (OFF), sky day/night does not follow the sun position. Adjust atmospheric brightness to match the sun direction.
   configureShadowMap(viewer)
   viewer.scene.atmosphere.dynamicLighting = Cesium.DynamicAtmosphereLightingType.SUNLIGHT
   return time
 }
 
-/** 季節プリセット (JST 日付, 2026年) */
+/** Seasonal presets (JST dates, 2026). */
 export const SEASON_PRESETS = [
   { label: '春分', date: '2026-03-20' },
   { label: '夏至', date: '2026-06-21' },
@@ -65,9 +65,9 @@ export const SEASON_PRESETS = [
 ] as const
 
 /**
- * Google 3D Tiles は撮影時の見た目が焼き込まれており、太陽光に反応しない。
- * 昼夜の差を出す簡易補正として、太陽高度から明るさ係数を求めてタイル全体の色に乗じる。
- * (影の向きや日陰は再現しない近似。高度 +10° 以上で 1.0、-6° 以下で 0.15)
+ * Google 3D Tiles bake in the appearance from capture time and do not respond to sunlight.
+ * As a simple day/night adjustment, derive a brightness factor from solar elevation and apply it to the entire tileset.
+ * This approximation does not reproduce shadow direction or shaded areas (1.0 above +10°, 0.15 below -6°).
  */
 export function brightnessFromElevation(elevationDeg: number): number {
   const t = Math.min(1, Math.max(0, (elevationDeg + 6) / 16))
