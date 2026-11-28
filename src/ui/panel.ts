@@ -1,5 +1,6 @@
 import { FLOOR_RANGE, FOV_RANGE, SITES } from '../config'
 import { SEASON_PRESETS } from '../core/sun'
+import type { ImageryStatus } from '../core/tiles'
 import { floorToEllipsoidHeight } from '../utils/elevation'
 
 export interface PanelState {
@@ -22,6 +23,7 @@ export interface PanelHandle {
   setNote(text: string): void
   setSun(azimuth: number, elevation: number): void
   setTilesMessage(msg: string): void
+  setImageryStatus(status: ImageryStatus): void
   setGround(text: string, retry?: boolean): void
   setTiles(source: 'google' | 'plateau'): void
   setTilesBusy(busy: boolean): void
@@ -33,6 +35,7 @@ export function createPanel(
   onChange: (s: PanelState, changed: keyof PanelState) => void,
   retryGround: () => void,
   onEyeCommit: () => void,
+  retryImagery: () => void,
 ): PanelHandle {
   const state = { ...initial }
   root.className =
@@ -51,6 +54,10 @@ export function createPanel(
       </select>
     </label>
     <div id="tiles-v" class="text-xs text-amber-300"></div>
+    <div id="imagery-status" class="hidden space-y-1">
+      <div id="imagery-v" role="status" class="text-xs text-amber-300"></div>
+      <button id="imagery-retry" type="button" class="hidden rounded bg-white/10 px-2 py-1 text-xs">Retry aerial imagery</button>
+    </div>
     <label class="block">Floor: <b id="floor-v"></b>F (<span id="h-v"></span>)
       <input id="floor" type="range" min="${FLOOR_RANGE.min}" max="${FLOOR_RANGE.max}" step="1" class="w-full" />
     </label>
@@ -80,6 +87,7 @@ export function createPanel(
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!
   $('ground-retry').addEventListener('click', retryGround)
+  $('imagery-retry').addEventListener('click', retryImagery)
   const refresh = () => {
     $<HTMLSelectElement>('site').value = state.siteId
     $<HTMLInputElement>('floor').value = String(state.floor)
@@ -150,6 +158,13 @@ export function createPanel(
     },
     setTilesMessage(msg) {
       $('tiles-v').textContent = msg
+    },
+    setImageryStatus(status) {
+      $('imagery-v').textContent = status === 'failed'
+        ? 'Aerial imagery could not load. Check your connection and access to Bing Maps Aerial (ion asset 2).'
+        : status === 'loading' ? 'Loading aerial imagery…' : ''
+      $('imagery-status').classList.toggle('hidden', status === 'idle')
+      $('imagery-retry').classList.toggle('hidden', status !== 'failed')
     },
     setTiles(source) {
       state.tiles = source

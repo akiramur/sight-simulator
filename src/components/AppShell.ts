@@ -1,9 +1,15 @@
 // Manages transitions between Explore (Mapbox) and Sight (Cesium). Never statically import Cesium; load it via cesiumLoader.
 import { loadSightView } from '../services/cesiumLoader'
-import type { SightHandle } from './Cesium/SightView' // Type only; removed at runtime.
+import type { SightHandle, TileReadiness } from './Cesium/SightView' // Type only; removed at runtime.
 import type { SightStore } from '../state/store'
 import type { ExploreMapHandle } from './Mapbox/ExploreMap'
 import { env } from '../env'
+
+// A cold tileset can keep requesting detail after the first buildings are visible.
+const COLD_TILE_WAIT_MS = 25000
+const EYE_TILE_WAIT_MS = 10000
+const RETRY_TILE_WAIT_MS = 90000
+const RETRY_TILE_STALL_MS = 15000
 
 export interface Shell {
   /** Explore map container (holds the search box, etc.). */
@@ -41,12 +47,20 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
   // Non-blocking notice shown after descent while tiles around eye level load.
   const hint = document.createElement('div')
   hint.className =
-    'pointer-events-none absolute bottom-6 left-1/2 z-30 hidden -translate-x-1/2 rounded-full bg-black/70 px-4 py-2 text-xs text-white shadow'
+    'pointer-events-none absolute bottom-6 left-1/2 z-30 hidden -translate-x-1/2 items-center gap-2 rounded-lg bg-black/70 px-4 py-2 text-xs text-white shadow'
+  const hintText = document.createElement('span')
+  hintText.setAttribute('role', 'status')
+  const retryBuildings = document.createElement('button')
+  retryBuildings.type = 'button'
+  retryBuildings.className = 'pointer-events-auto hidden shrink-0 rounded bg-white/20 px-2 py-1 hover:bg-white/30'
+  retryBuildings.textContent = 'Retry building tiles'
+  hint.append(hintText, retryBuildings)
   app.append(hint)
-  hint.setAttribute('role', 'status')
-  const setHint = (message = '') => {
-    hint.textContent = message
+  const setHint = (message = '', retry = false) => {
+    hintText.textContent = message
     hint.classList.toggle('hidden', !message)
+    hint.classList.toggle('flex', !!message)
+    retryBuildings.classList.toggle('hidden', !retry)
   }
 
   let explore: ExploreMapHandle | undefined
@@ -134,6 +148,43 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
     overlay.classList.remove('flex')
   }
 
+  async function watchEyeTiles(live: SightHandle, reload = false) {
+    eyeTiles?.abort()
+    eyeTiles = new AbortController()
+    const { signal } = eyeTiles
+    setHint(reload ? 'Retrying nearby buildings…' : 'Loading nearby buildings…')
+    let result: TileReadiness
+    try {
+      if (reload) await live.reloadTiles(signal)
+      result = reload
+        ? await live.whenTilesLoaded(RETRY_TILE_WAIT_MS, { signal, stallMs: RETRY_TILE_STALL_MS })
+        : await live.whenTilesLoaded(EYE_TILE_WAIT_MS, { signal })
+    } catch (error) {
+      if (signal.aborted) return
+      console.warn('Could not reload nearby buildings', error)
+      result = 'failed'
+    }
+    if (signal.aborted) return
+    reloadTilesOnReturn = result === 'failed' || result === 'timeout'
+    const message = result === 'timeout' ? 'Nearby buildings did not finish loading.'
+      : result === 'failed' ? 'Some nearby buildings could not load.' : ''
+    setHint(message, reloadTilesOnReturn)
+    if (result === 'timeout') {
+      // A slow request may still succeed. Watch for completion without polling indefinitely.
+      live.onTilesLoaded(signal, () => {
+        reloadTilesOnReturn = false
+        setHint()
+      })
+    }
+  }
+
+  retryBuildings.addEventListener('click', () => {
+    if (!busy && handle && store.getState().mode === 'sight') void watchEyeTiles(handle, true)
+  })
+  store.subscribe((state, previous) => {
+    if (!busy && handle && state.mode === 'sight' && state.tiles !== previous.tiles) void watchEyeTiles(handle)
+  })
+
   const shell: Shell = {
     exploreEl,
     attachExplore(e, m) {
@@ -157,7 +208,7 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
         }
         handle.resume()
         await handle.goTo(t, { aerial: true }) // Start from an aerial position.
-        const aerialTiles = await handle.whenTilesLoaded(15000)
+        const aerialTiles = await handle.whenTilesLoaded(COLD_TILE_WAIT_MS, { allowPartial: true })
         if (aerialTiles !== 'ready') {
           throw new Error(aerialTiles === 'timeout'
             ? 'The 3D data is taking longer than expected to load.'
@@ -172,21 +223,7 @@ export function createAppShell(app: HTMLElement, sight: SightStore): Shell {
         setMini(true)
         actions.setMode('sight')
         mini?.focusView()
-        const live = handle
-        eyeTiles = new AbortController()
-        const { signal } = eyeTiles
-        setHint('Loading nearby buildings…')
-        void (async () => {
-          let result = await live.whenTilesLoaded(10000, signal)
-          if (signal.aborted) return
-          if (result === 'timeout') {
-            setHint('Nearby buildings are taking longer than expected to load…')
-            result = await live.whenTilesLoaded(Infinity, signal)
-          }
-          if (signal.aborted) return
-          if (result === 'failed') reloadTilesOnReturn = true
-          setHint(result === 'failed' ? 'Some 3D data could not load. Go back to Explore and open Sight Mode again.' : '')
-        })()
+        void watchEyeTiles(handle)
         backBtn.classList.remove('hidden')
       } catch (e) {
         console.error('Could not start Sight Mode', e)

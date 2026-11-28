@@ -36,8 +36,14 @@ export interface SightHandle {
   goTo(v: SightEntry, opts?: { aerial?: boolean }): Promise<void>
   /** Descend from the aerial position (after goTo with aerial) to eye level; resolves when complete. */
   descend(durationSec?: number): Promise<void>
-  /** Wait for visible tiles to load, stopping after timeoutMs. */
-  whenTilesLoaded(timeoutMs?: number, signal?: AbortSignal): Promise<TileReadiness>
+  /** Wait for visible tiles, optionally accepting a partial view or detecting a stalled retry. */
+  whenTilesLoaded(timeoutMs: number, options?: {
+    signal?: AbortSignal
+    allowPartial?: boolean
+    stallMs?: number
+  }): Promise<TileReadiness>
+  onTilesLoaded(signal: AbortSignal, onReady: () => void): void
+  reloadTiles(signal: AbortSignal): Promise<void>
   /** Current viewpoint, used when returning to Mapbox. */
   getView(): { lat: number; lng: number; heading: number; floor: number }
   /** Stop rendering while exploring; keep the Viewer for reuse. */
@@ -105,8 +111,8 @@ export async function mountSightView(
   const surfaceFloor = () => deckPreset() ? undefined : surfaceHeight
   /** Convert floor to camera ellipsoid height, keeping it above rendered terrain in PLATEAU mode. */
   const eyeHeightOf = (floor: number) => liftAboveSurface(floorToHeight(floor, groundHeight), surfaceFloor())
-  const tiles = createTilesManager(viewer, terrain)
   let panel: PanelHandle | undefined
+  const tiles = createTilesManager(viewer, terrain, (status) => panel?.setImageryStatus(status))
   let ground: GroundHeight | undefined
   let groundRequest = 0
   let groundPending = true
@@ -362,7 +368,7 @@ export async function mountSightView(
     if (!adjustingEye) return
     adjustingEye = false
     apply()
-  })
+  }, () => tiles.retryImagery())
   createUsageBox(panelEl)
   actions.patch({
     tiles: state.tiles,
@@ -447,31 +453,60 @@ export async function mountSightView(
         })
       })
     },
-    whenTilesLoaded(timeoutMs = 6000, signal) {
+    whenTilesLoaded(timeoutMs, { signal, allowPartial, stallMs } = {}) {
       const active = tiles.activeTileset()
       if (signal?.aborted) return Promise.resolve('cancelled')
-      if (!active) return Promise.resolve('failed')
+      if (!active || tiles.hasFailed(active)) return Promise.resolve('failed')
       return new Promise((resolve) => {
         const t0 = performance.now()
+        let lastProgress = t0
+        let hasVisibleTiles = false
         let poll: ReturnType<typeof setTimeout>
         const finish = (result: TileReadiness) => {
           clearTimeout(poll)
           remove()
+          removeVisible?.()
+          removeProgress?.()
           signal?.removeEventListener('abort', cancel)
           resolve(result)
         }
         const cancel = () => finish('cancelled')
         const remove = active.tileFailed.addEventListener(() => finish('failed'))
+        const removeVisible = allowPartial ? active.tileVisible.addEventListener(() => { hasVisibleTiles = true }) : undefined
+        const removeProgress = stallMs ? active.tileLoad.addEventListener(() => { lastProgress = performance.now() }) : undefined
         signal?.addEventListener('abort', cancel, { once: true })
         const check = () => {
           if (active !== tiles.activeTileset()) finish('cancelled')
           else if (active.tilesLoaded) finish('ready')
-          else if (performance.now() - t0 >= timeoutMs) finish('timeout')
+          else if (performance.now() - t0 >= timeoutMs) finish(hasVisibleTiles ? 'ready' : 'timeout')
+          else if (stallMs && performance.now() - lastProgress >= stallMs) finish('timeout')
           else poll = setTimeout(check, 200)
         }
         // Wait for the tileset to update for the new camera before reading tilesLoaded.
         poll = setTimeout(check, 300)
       })
+    },
+    onTilesLoaded(signal, onReady) {
+      const active = tiles.activeTileset()
+      if (!active || signal.aborted) return
+      const stop = () => {
+        remove()
+        signal.removeEventListener('abort', stop)
+      }
+      const ready = () => {
+        stop()
+        if (active === tiles.activeTileset() && !tiles.hasFailed(active)) onReady()
+      }
+      const remove = active.allTilesLoaded.addEventListener(ready)
+      signal.addEventListener('abort', stop, { once: true })
+      if (active.tilesLoaded) ready()
+    },
+    async reloadTiles(signal) {
+      await tiles.reload(signal)
+      if (signal.aborted || viewer.isDestroyed()) return
+      clearance = undefined
+      setShadows(viewer, tiles.all(), state.shadow)
+      updateSun()
     },
     getView: () => ({ lat: pos.lat, lng: pos.lon, heading: state.heading, floor: state.floor }),
     pause() {

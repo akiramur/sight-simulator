@@ -61,11 +61,11 @@ export async function createViewer(container: HTMLElement) {
 }
 
 /**
- * Create Google Photorealistic 3D Tiles and add them to the scene (hidden).
+ * Create Google Photorealistic 3D Tiles for the scene.
  * Creating the tileset starts a session (3dtiles/root.json), so call this only when Google data is needed.
  * Failures (missing API key, 429, etc.) are thrown as exceptions.
  */
-export async function createGoogleTileset(viewer: Cesium.Viewer) {
+export async function createGoogleTileset() {
   if (!hasTilesAccess) {
     throw new Error('Set VITE_GOOGLE_MAPS_API_KEY or VITE_CESIUM_ION_TOKEN in .env.local.')
   }
@@ -73,10 +73,6 @@ export async function createGoogleTileset(viewer: Cesium.Viewer) {
   // (Scene.getHeight → Tileset.pick). At Tokyo Station 77F, rotating continuously made each frame take 0.5–2 seconds.
   // Collision detection is disabled via enableCollisionDetection = false, so disable this too.
   const tileset = await Cesium.createGooglePhotorealistic3DTileset(undefined, { enableCollision: false })
-  if (viewer.isDestroyed()) {
-    tileset.destroy()
-    throw new Error('Sight Mode was closed.')
-  }
   // A level view covers a wide area. SSE 8 loaded about 1,600 tiles at ~2fps; SSE 24 reached ~30fps (Tokyo Station 30F measurements).
   tileset.maximumScreenSpaceError = 24
   tileset.cacheBytes = TILE_CACHE_BYTES
@@ -85,6 +81,5 @@ export async function createGoogleTileset(viewer: Cesium.Viewer) {
   tileset.customShader = shader
   tileset.show = false
   trackTileset(tileset)
-  viewer.scene.primitives.add(tileset)
   return { tileset, shader }
 }
