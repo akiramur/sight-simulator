@@ -15,6 +15,13 @@ export interface EyeState {
 /** Convert floor to ellipsoid height; implementation is in Cesium-independent utils/elevation.ts. */
 export const floorToHeight = floorToEllipsoidHeight
 
+export function setCameraFov(camera: Cesium.Camera, degrees: number): void {
+  const frustum = camera.frustum
+  if (frustum instanceof Cesium.PerspectiveFrustum) {
+    frustum.fov = Cesium.Math.toRadians(degrees)
+  }
+}
+
 /** Place a level (pitch 0) eye-level camera. */
 export function setEye(viewer: Cesium.Viewer, s: EyeState): void {
   const camera = viewer.camera
@@ -30,8 +37,5 @@ export function setEye(viewer: Cesium.Viewer, s: EyeState): void {
       roll: 0,
     },
   })
-  const frustum = camera.frustum
-  if (frustum instanceof Cesium.PerspectiveFrustum) {
-    frustum.fov = Cesium.Math.toRadians(s.fov)
-  }
+  setCameraFov(camera, s.fov)
 }

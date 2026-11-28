@@ -32,6 +32,7 @@ export function createPanel(
   initial: PanelState,
   onChange: (s: PanelState, changed: keyof PanelState) => void,
   retryGround: () => void,
+  onEyeCommit: () => void,
 ): PanelHandle {
   const state = { ...initial }
   root.className =
@@ -107,6 +108,12 @@ export function createPanel(
   bind('floor', 'floor', true)
   bind('heading', 'heading', true)
   bind('fov', 'fov', true)
+  for (const id of ['floor', 'heading']) {
+    const slider = $(id)
+    slider.addEventListener('change', onEyeCommit)
+    slider.addEventListener('pointercancel', onEyeCommit)
+    slider.addEventListener('blur', onEyeCommit)
+  }
   bind('minutes', 'minutes', true)
   bind('tiles', 'tiles', false)
   $<HTMLInputElement>('shadow').addEventListener('change', (e) => {

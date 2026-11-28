@@ -3,12 +3,11 @@ import * as Cesium from 'cesium'
 import { findPreset, FLOOR_RANGE, FOV_RANGE, SITES } from '../../config'
 import { createViewer } from '../../core/viewer'
 import { getTerrainHeight, loadGroundSnapshot, type GroundHeight } from '../../core/groundHeight'
-import { setEye } from '../../core/eyeCamera'
+import { floorToHeight, setCameraFov, setEye } from '../../core/eyeCamera'
 import { findClearOffset } from '../../core/clearance'
 import { applySun, brightnessFromElevation, sunAzEl } from '../../core/sun'
 import { setShadows } from '../../core/shadows'
 import { createTilesManager } from '../../core/tiles'
-import { floorToHeight } from '../../core/eyeCamera'
 import { createSightStore, type SightStore } from '../../state/store'
 import { heightToFloor, liftAboveSurface } from '../../utils/elevation'
 import { normalizeHeading, offsetLonLat } from '../../utils/geo'
@@ -111,13 +110,14 @@ export async function mountSightView(
   let ground: GroundHeight | undefined
   let groundRequest = 0
   let groundPending = true
-  let eyePlaced = false
+  let eyeAnchor: typeof pos | undefined
   const refreshGroundLabel = () => {
     if (!ground || groundPending) {
       panel?.setGround('Loading elevation…')
       return
     }
     const height = viewer.camera.positionCartographic.height
+    const eyePlaced = eyeAnchor === pos
     const lift = eyePlaced && ground.height !== null
       ? height - floorToHeight(state.floor, ground.height)
       : 0
@@ -136,6 +136,7 @@ export async function mountSightView(
   let clearance: { key: string; result: Promise<number | null> } | undefined
   let token = 0
   let timer: ReturnType<typeof setTimeout> | undefined
+  let adjustingEye = false
   let aerialPending = false // While true, place the camera at the aerial position after resolving ground height.
   // Track the last applied camera pose so delayed moveEnd events cannot overwrite pending panel input.
   let placedAt = Cesium.Cartesian3.clone(viewer.camera.positionWC)
@@ -146,10 +147,20 @@ export async function mountSightView(
   }
   const place = (s: Parameters<typeof setEye>[1]) => {
     setEye(viewer, s)
-    eyePlaced = true
+    eyeAnchor = pos
     markPlaced()
     refreshGroundLabel()
     viewer.scene.requestRender() // Render changes such as FOV in requestRenderMode.
+  }
+  const previewEye = () => {
+    if (groundPending || aerialPending) return
+    // Reuse the currently displayed horizontal position until the slider is committed.
+    const cameraPosition = viewer.camera.positionCartographic
+    const target = eyeAnchor === pos ? {
+      lon: Cesium.Math.toDegrees(cameraPosition.longitude),
+      lat: Cesium.Math.toDegrees(cameraPosition.latitude),
+    } : pos
+    place({ ...state, ...target, groundHeight, surfaceHeight: surfaceFloor() })
   }
   const resolveEyePosition = async (height: number, request: number) => {
     const at = pos
@@ -183,7 +194,7 @@ export async function mountSightView(
     }
   }
   const apply = () => {
-    if (groundPending) return
+    if (groundPending || adjustingEye) return
     clearTimeout(timer)
     const request = ++token
     const positionCamera = async () => {
@@ -215,12 +226,13 @@ export async function mountSightView(
   const loadGround = async () => {
     if (!await updateGround()) return
     if (aerialPending) placeAerial()
+    else if (adjustingEye) previewEye()
     else apply()
   }
 
   /** For the transition animation, place the camera above and in front of the target; do not apply the eye-level view. */
   const placeAerial = () => {
-    eyePlaced = false
+    eyeAnchor = undefined
     refreshGroundLabel()
     const eye = eyeHeightOf(state.floor)
     // Start outside the tower so it is visible before the descent.
@@ -229,8 +241,7 @@ export async function mountSightView(
       destination: Cesium.Cartesian3.fromDegrees(aerial.lon, aerial.lat, eye + AERIAL_HEIGHT),
       orientation: { heading: Cesium.Math.toRadians(state.heading), pitch: Cesium.Math.toRadians(-45), roll: 0 },
     })
-    const f = viewer.camera.frustum
-    if (f instanceof Cesium.PerspectiveFrustum) f.fov = Cesium.Math.toRadians(state.fov)
+    setCameraFov(viewer.camera, state.fov)
     markPlaced()
   }
 
@@ -255,14 +266,20 @@ export async function mountSightView(
     panel?.sync({ siteId: state.siteId, floor: state.floor })
     publish()
     updateSun()
-    eyePlaced = false
-    if (!await updateGround()) return
+    eyeAnchor = undefined
+    const pendingGround = updateGround()
+    const request = token
+    if (!await pendingGround) return
+    if (request !== token) {
+      if (adjustingEye) previewEye()
+      else apply()
+      return
+    }
     const h = viewer.camera.positionCartographic.height
     state.floor = heightToFloor(h, groundHeight)
     panel?.sync({ floor: state.floor })
     actions.setFloor(state.floor, 'cesium')
     refreshGroundLabel()
-    const request = token
     const camera = viewer.camera
     const orientation = { heading: camera.heading, pitch: camera.pitch, roll: camera.roll }
     const target = await resolveEyePosition(h, request)
@@ -287,6 +304,20 @@ export async function mountSightView(
     else if (changed === 'shadow') actions.patch({ shadow: state.shadow })
     else if (changed === 'date') actions.patch({ date: state.date })
     else if (changed === 'minutes') actions.patch({ minutes: state.minutes })
+    if (changed === 'fov') {
+      setCameraFov(viewer.camera, state.fov)
+      viewer.scene.requestRender()
+      return
+    }
+    if (changed === 'floor' || changed === 'heading') {
+      if (!adjustingEye) panel?.setNote('')
+      adjustingEye = true
+      clearTimeout(timer)
+      clearTimeout(movedTimer)
+      ++token
+      previewEye()
+      return
+    }
     if (changed === 'shadow') {
       setShadows(viewer, tiles.all(), state.shadow)
       return
@@ -327,7 +358,11 @@ export async function mountSightView(
       updateSun()
       void loadGround()
     } else apply()
-  }, () => void loadGround())
+  }, () => void loadGround(), () => {
+    if (!adjustingEye) return
+    adjustingEye = false
+    apply()
+  })
   createUsageBox(panelEl)
   actions.patch({
     tiles: state.tiles,
@@ -397,7 +432,7 @@ export async function mountSightView(
       if (!destination || request !== token) return
       return new Promise<void>((resolve) => {
         const done = () => {
-          eyePlaced = true
+          eyeAnchor = pos
           markPlaced()
           refreshGroundLabel()
           resolve()
@@ -442,6 +477,7 @@ export async function mountSightView(
     pause() {
       clearTimeout(timer)
       clearTimeout(movedTimer)
+      adjustingEye = false
       ++token
       clearance = undefined
       viewer.useDefaultRenderLoop = false
