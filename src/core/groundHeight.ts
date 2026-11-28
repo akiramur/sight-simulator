@@ -25,6 +25,12 @@ export interface GroundHeight {
   detail: string
 }
 
+export interface GroundSnapshot {
+  ground: GroundHeight
+  /** World Terrain height, retained separately as the camera's minimum surface clearance. */
+  surfaceHeight: number | undefined
+}
+
 const cache = new Map<string, GroundHeight>()
 
 /**
@@ -57,4 +63,18 @@ export async function resolveGroundHeight(
   }
   if (result.source === 'gsi') cache.set(key, result) // Cache successful values only; retry failures next time.
   return result
+}
+
+/** Resolve the ground reference and rendered-terrain surface for one viewpoint. */
+export async function loadGroundSnapshot(
+  terrain: Cesium.TerrainProvider | undefined,
+  lon: number,
+  lat: number,
+): Promise<GroundSnapshot> {
+  const surface = getTerrainHeight(terrain, lon, lat).catch(() => undefined)
+  const [ground, surfaceHeight] = await Promise.all([
+    resolveGroundHeight(surface, lon, lat),
+    surface,
+  ])
+  return { ground, surfaceHeight }
 }

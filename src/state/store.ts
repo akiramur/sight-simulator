@@ -65,7 +65,7 @@ export function createSightStore(overrides: Partial<SightState> = {}) {
   const store = createStore<SightState>(() => ({ ...initial, ...overrides }))
   const set = store.setState
 
-    /** Recalculate eyeHeight when the floor or ground height changes. */
+  /** Recalculate eyeHeight when the floor or ground height changes. */
   const withEye = (s: SightState, patch: Partial<SightState>): Partial<SightState> => {
     const n = { ...s, ...patch }
     return { ...patch, eyeHeight: n.groundHeight === null ? null : floorToEllipsoidHeight(n.floor, n.groundHeight) }
@@ -94,8 +94,13 @@ export function createSightStore(overrides: Partial<SightState> = {}) {
     /** Switch from Explore to Sight. AppShell performs the actual loading and transition based on mode. */
     enterSight(t: { lat: number; lng: number; heading: number; floor?: number }) {
       set((s) => ({
-        ...withEye(s, { lat: t.lat, lng: t.lng, heading: normalizeHeading(t.heading), groundHeight: null }),
-        ...(t.floor !== undefined ? { floor: clampFloor(t.floor) } : {}),
+        ...withEye(s, {
+          lat: t.lat,
+          lng: t.lng,
+          heading: normalizeHeading(t.heading),
+          groundHeight: null,
+          ...(t.floor !== undefined ? { floor: clampFloor(t.floor) } : {}),
+        }),
         mode: 'transitioning',
         origin: 'mapbox',
       }))

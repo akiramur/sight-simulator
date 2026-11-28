@@ -2,7 +2,7 @@ import '../../styles/main.css'
 import * as Cesium from 'cesium'
 import { findPreset, FLOOR_RANGE, FOV_RANGE, SITES } from '../../config'
 import { createViewer } from '../../core/viewer'
-import { getTerrainHeight, resolveGroundHeight, type GroundHeight } from '../../core/groundHeight'
+import { getTerrainHeight, loadGroundSnapshot, type GroundHeight } from '../../core/groundHeight'
 import { setEye } from '../../core/eyeCamera'
 import { findClearOffset } from '../../core/clearance'
 import { applySun, brightnessFromElevation, sunAzEl } from '../../core/sun'
@@ -203,14 +203,13 @@ export async function mountSightView(
     ++token
     panel?.setNote('')
     refreshGroundLabel()
-    const surface = getTerrainHeight(terrain, at.lon, at.lat).catch(() => undefined)
-    const [g, height] = await Promise.all([resolveGroundHeight(surface, at.lon, at.lat), surface])
+    const snapshot = await loadGroundSnapshot(terrain, at.lon, at.lat)
     if (request !== groundRequest || at !== pos) return false
-    ground = g
-    groundHeight = g.height ?? 0
-    surfaceHeight = height
+    ground = snapshot.ground
+    groundHeight = snapshot.ground.height ?? 0
+    surfaceHeight = snapshot.surfaceHeight
     groundPending = false
-    actions.setGround(g.height, g.detail)
+    actions.setGround(snapshot.ground.height, snapshot.ground.detail)
     return true
   }
   const loadGround = async () => {

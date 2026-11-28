@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import cesium from 'vite-plugin-cesium'
 import tailwindcss from '@tailwindcss/vite'
-import { summarize, type LogRecord } from './src/core/pricing'
+import { summarize, type LogRecord } from './src/core/pricing.ts'
 
 const LOG = 'logs/usage-log.jsonl'
 
