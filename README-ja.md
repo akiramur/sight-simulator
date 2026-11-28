@@ -23,6 +23,12 @@ Mapbox にログインし、[Access Tokens](https://console.mapbox.com/account/a
 
 取得した公開トークン（`pk.` で始まる値）を、プロジェクト直下の `.env.local` の `VITE_MAPBOX_ACCESS_TOKEN` に設定します。起動中の開発サーバーは再起動します。
 
+### PLATEAU で東京駅を開く
+
+1. Cesium ion の **My Assets** に **Japan 3D Buildings（`2602291`）** を追加します。このアセットを `assets:read` で読み取れるトークンを、`.env.local` の `VITE_CESIUM_ION_TOKEN` に設定します。 [Japan 3D Buildings](https://cesium.com/platform/cesium-ion/content/japan-3d-buildings/)
+2. `.env.local` に `VITE_SIGHT_DEFAULT_TILES=plateau` を設定して `npm run dev` を実行します。起動中なら再起動します。
+3. **Preset location** から **Tokyo Station area** を選び、**Open in Sight Mode** を押します。**3D data** に **PLATEAU (buildings and terrain)** と表示されることを確認します。
+
 ### 環境変数 (`.env.local`)
 
 | 変数 | 用途 |

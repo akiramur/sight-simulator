@@ -23,6 +23,12 @@ Sign in to Mapbox and open [Access Tokens](https://console.mapbox.com/account/ac
 
 Set your public token (starts with `pk.`) as `VITE_MAPBOX_ACCESS_TOKEN` in the project's `.env.local`. Restart the development server if it is already running.
 
+### Open Tokyo Station with PLATEAU
+
+1. Add **Japan 3D Buildings (`2602291`)** to **My Assets** in Cesium ion. Set a token with `assets:read` access to this asset as `VITE_CESIUM_ION_TOKEN` in `.env.local`. [Japan 3D Buildings](https://cesium.com/platform/cesium-ion/content/japan-3d-buildings/)
+2. Set `VITE_SIGHT_DEFAULT_TILES=plateau` in `.env.local` and run `npm run dev`. Restart the development server if it is already running.
+3. Choose **Tokyo Station area** from **Preset location** and click **Open in Sight Mode**. Confirm that **3D data** shows **PLATEAU (buildings and terrain)**.
+
 ### Environment variables (`.env.local`)
 
 | Variable | Purpose |
