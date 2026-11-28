@@ -25,7 +25,7 @@ Mapbox にログインし、[Access Tokens](https://console.mapbox.com/account/a
 
 ### PLATEAU で東京駅を開く
 
-1. Cesium ion の **My Assets** に **Japan 3D Buildings（`2602291`）** を追加します。このアセットを `assets:read` で読み取れるトークンを、`.env.local` の `VITE_CESIUM_ION_TOKEN` に設定します。 [Japan 3D Buildings](https://cesium.com/platform/cesium-ion/content/japan-3d-buildings/)
+1. Cesium ion の **My Assets** に **Japan 3D Buildings（`2602291`）** を追加し、**Cesium World Terrain（`1`）** と **Bing Maps Aerial（`2`）** もあることを確認します。PLATEAU の建物・地形・航空画像を表示するには、3つすべてを `assets:read` で読み取れるトークンを `.env.local` の `VITE_CESIUM_ION_TOKEN` に設定します。トークンに URL 制限がある場合は、アプリを開く URL（既定は `http://localhost:5173`）を許可します。 [Japan 3D Buildings](https://cesium.com/platform/cesium-ion/content/japan-3d-buildings/)
 2. `.env.local` に `VITE_SIGHT_DEFAULT_TILES=plateau` を設定して `npm run dev` を実行します。起動中なら再起動します。
 3. **Preset location** から **Tokyo Station area** を選び、**Open in Sight Mode** を押します。**3D data** に **PLATEAU (buildings and terrain)** と表示されることを確認します。
 
@@ -35,7 +35,7 @@ Mapbox にログインし、[Access Tokens](https://console.mapbox.com/account/a
 |---|---|
 | `VITE_MAPBOX_ACCESS_TOKEN` | 地図・検索・ミニマップ |
 | `VITE_GOOGLE_MAPS_API_KEY` | Google 3D Tiles (写真ベースの 3D) |
-| `VITE_CESIUM_ION_TOKEN` | Cesium ion (PLATEAU・地形) |
+| `VITE_CESIUM_ION_TOKEN` | Cesium ion (PLATEAU・地形・航空画像) |
 | `VITE_SIGHT_DEFAULT_TILES` | Sight Mode の既定データ (`google` または `plateau`) |
 | `VITE_ENABLE_MINIMAP` | Sight Mode 内のミニマップ表示 (`true` / `false`) |
 

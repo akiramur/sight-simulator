@@ -25,7 +25,7 @@ Set your public token (starts with `pk.`) as `VITE_MAPBOX_ACCESS_TOKEN` in the p
 
 ### Open Tokyo Station with PLATEAU
 
-1. Add **Japan 3D Buildings (`2602291`)** to **My Assets** in Cesium ion. Set a token with `assets:read` access to this asset as `VITE_CESIUM_ION_TOKEN` in `.env.local`. [Japan 3D Buildings](https://cesium.com/platform/cesium-ion/content/japan-3d-buildings/)
+1. In Cesium ion, add **Japan 3D Buildings (`2602291`)** to **My Assets** and check that **Cesium World Terrain (`1`)** and **Bing Maps Aerial (`2`)** are also available. To display PLATEAU buildings, terrain, and aerial imagery, set `VITE_CESIUM_ION_TOKEN` in `.env.local` to a token with `assets:read` access to all three assets. If the token has URL restrictions, allow the app URL (by default, `http://localhost:5173`). [Japan 3D Buildings](https://cesium.com/platform/cesium-ion/content/japan-3d-buildings/)
 2. Set `VITE_SIGHT_DEFAULT_TILES=plateau` in `.env.local` and run `npm run dev`. Restart the development server if it is already running.
 3. Choose **Tokyo Station area** from **Preset location** and click **Open in Sight Mode**. Confirm that **3D data** shows **PLATEAU (buildings and terrain)**.
 
@@ -35,7 +35,7 @@ Set your public token (starts with `pk.`) as `VITE_MAPBOX_ACCESS_TOKEN` in the p
 |---|---|
 | `VITE_MAPBOX_ACCESS_TOKEN` | Map, search, and minimap |
 | `VITE_GOOGLE_MAPS_API_KEY` | Google Photorealistic 3D Tiles |
-| `VITE_CESIUM_ION_TOKEN` | Cesium ion (PLATEAU and terrain) |
+| `VITE_CESIUM_ION_TOKEN` | Cesium ion (PLATEAU, terrain, and aerial imagery) |
 | `VITE_SIGHT_DEFAULT_TILES` | Default Sight Mode data (`google` or `plateau`) |
 | `VITE_ENABLE_MINIMAP` | Show the minimap in Sight Mode (`true` or `false`) |
 
