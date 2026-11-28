@@ -14,6 +14,15 @@ npm run dev
 
 Open the URL shown in the terminal (usually http://localhost:5173) in your browser.
 
+### Get a Mapbox access token
+
+Sign in to Mapbox and open [Access Tokens](https://console.mapbox.com/account/access-tokens/). Choose the option that fits how you will run the app.
+
+- **Try the app locally.** Copy your **Default public token**. Use this token if your trial account cannot create additional tokens.
+- **Create a dedicated token.** Select **Create a token**, give it a name, and use public scopes such as `styles:read` and `fonts:read`. If you use **URL restrictions**, allow the URL you open in your browser, such as `http://localhost:5173` for local development or your site's URL for deployment. [Mapbox token management guide](https://docs.mapbox.com/accounts/guides/tokens/)
+
+Set your public token (starts with `pk.`) as `VITE_MAPBOX_ACCESS_TOKEN` in the project's `.env.local`. Restart the development server if it is already running.
+
 ### Environment variables (`.env.local`)
 
 | Variable | Purpose |

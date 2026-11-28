@@ -14,6 +14,15 @@ npm run dev
 
 表示された URL (通常 http://localhost:5173) をブラウザで開きます。
 
+### Mapbox のアクセストークンを取得する
+
+Mapbox にログインし、[Access Tokens](https://console.mapbox.com/account/access-tokens/) を開きます。用途に応じて次のどちらかを選びます。
+
+- **ローカルで手早く試す。** **Default public token** をコピーします。トライアル中で追加トークンを作れない場合も、このトークンを使います。
+- **専用トークンを作る。** **Create a token** を選び、名前を付けて `styles:read`、`fonts:read` などの公開スコープで作成します。**URL restrictions** を使う場合は、ブラウザで開く URL（ローカルなら `http://localhost:5173`、デプロイ先ならそのサイトの URL）を許可します。 [Mapbox 公式トークン管理ガイド](https://docs.mapbox.com/accounts/guides/tokens/)
+
+取得した公開トークン（`pk.` で始まる値）を、プロジェクト直下の `.env.local` の `VITE_MAPBOX_ACCESS_TOKEN` に設定します。起動中の開発サーバーは再起動します。
+
 ### 環境変数 (`.env.local`)
 
 | 変数 | 用途 |
